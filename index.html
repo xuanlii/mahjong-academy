@@ -266,6 +266,27 @@
       gap: 2px;
     }
 
+    /* Touch ergonomics & safe-area support for portrait phones */
+    button, .mj-tile-hand {
+      touch-action: manipulation;
+    }
+    .mj-safe-bottom {
+      padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+    }
+
+    /* Default hand rack layout (desktop / tablet >= 640px stays single horizontal row) */
+    .mj-hand-rack {
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      gap: 3px;
+      min-width: max-content;
+      margin-left: auto;
+      margin-right: auto;
+      padding-left: 0.25rem;
+      padding-right: 0.25rem;
+    }
+
     /* Responsive hand sizing so all 17 tiles fit comfortably on desktop & phone */
     @media (max-width: 1280px) {
       .mj-tile-hand { width: 39px; height: 54px; }
@@ -277,12 +298,62 @@
       .mj-drawn-gap { margin-left: 6px; }
     }
     @media (max-width: 639px) {
-      .mj-tile-hand { width: 31px; height: 43px; border-radius: 4.5px; }
-      .mj-tile-sm { width: 20px; height: 27px; }
+      .mj-hand-rack {
+        display: grid;
+        grid-template-columns: repeat(9, minmax(0, 1fr));
+        column-gap: 3px;
+        row-gap: 28px;
+        width: 100%;
+        min-width: 0;
+        align-items: end;
+        padding-left: 2px;
+        padding-right: 2px;
+      }
+      .mj-hand-rack .mj-tile-hand {
+        width: 100%;
+        height: auto;
+        aspect-ratio: 44 / 60;
+        border-radius: 5px;
+      }
+      .mj-hand-rack .mj-tile-selected {
+        transform: translateY(-8px) !important;
+        z-index: 25 !important;
+      }
+      .mj-hand-rack .mj-drawn-gap {
+        margin-left: 0;
+        grid-column: var(--mj-drawn-col, auto);
+      }
+      .mj-hand-rack.mj-hand-short {
+        display: flex;
+        flex-wrap: nowrap;
+        justify-content: center;
+        gap: 4px;
+        row-gap: 0;
+      }
+      .mj-hand-rack.mj-hand-short .mj-tile-hand {
+        width: 38px;
+        height: 52px;
+      }
+      .mj-hand-rack.mj-hand-short .mj-drawn-gap {
+        margin-left: 8px;
+        grid-column: auto;
+      }
+      .mj-tile-drawn-mobile {
+        box-shadow:
+          0 0 0 1.5px rgba(229, 191, 104, 0.78),
+          0 2px 0 #DFD4BE,
+          0 4px 0 #2B624E,
+          0 5px 8px rgba(8, 20, 15, 0.34),
+          inset 0 1px 0 rgba(255, 255, 255, 0.92);
+      }
+      .mj-tile-hand { width: 34px; height: 46px; border-radius: 4.5px; }
+      .mj-tile-sm { width: 19px; height: 26px; }
+      .mj-tile-xs { width: 18px; height: 25px; }
       .mj-tile-md { width: 28px; height: 38px; }
       .mj-tile-lg { width: 38px; height: 52px; }
       .mj-tile-side { width: 22px; height: 16px; }
-      .mj-river-grid { gap: 2px; }
+      .mj-river-grid { grid-template-columns: repeat(8, max-content); gap: 2px; }
+      .mj-tile-back-flat { width: 18px; height: 25px; }
     }
 
     /* Gentle scrollbar styling */
@@ -324,13 +395,13 @@
   <div id="app" class="min-h-screen flex flex-col">
     <!-- Top Header Bar -->
     <header class="sticky top-0 z-30 border-b border-[var(--border,#DDD3C2)] bg-[var(--card,#FAF6EE)]/95 backdrop-blur-md">
-      <div class="max-w-[1440px] mx-auto px-3 sm:px-5 py-2 flex items-center justify-between gap-2 sm:gap-4">
+      <div class="max-w-[1440px] mx-auto px-2.5 sm:px-5 py-1.5 sm:py-2 flex items-center justify-between gap-1.5 sm:gap-4">
         <!-- Brand + Mode Switcher -->
-        <div class="flex items-center gap-2.5 sm:gap-4 min-w-0">
-          <div class="flex items-center gap-2 shrink-0">
-            <div class="w-8 h-8 rounded-lg flex items-center justify-center border border-[#C29D53]/45 bg-[#204B3D] text-[#FBF7EE] mj-font-serif font-bold text-base shadow-sm" aria-hidden="true">雀</div>
+        <div class="flex items-center gap-2 sm:gap-4 min-w-0">
+          <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <div class="w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center border border-[#C29D53]/45 bg-[#204B3D] text-[#FBF7EE] mj-font-serif font-bold text-sm sm:text-base shadow-sm" aria-hidden="true">雀</div>
             <div class="leading-tight">
-              <h1 class="mj-font-serif font-bold text-base sm:text-lg tracking-[0.06em] text-[var(--foreground,#1F2421)]">雀學堂</h1>
+              <h1 class="mj-font-serif font-bold text-sm sm:text-lg tracking-[0.04em] sm:tracking-[0.06em] text-[var(--foreground,#1F2421)]">雀學堂</h1>
               <p class="hidden sm:block text-xs text-[var(--muted-foreground,#5F665F)] leading-none mt-0.5">台灣十六張麻將研修</p>
             </div>
           </div>
@@ -338,8 +409,8 @@
           <div class="hidden md:block h-6 w-px bg-[var(--border,#DDD3C2)]"></div>
 
           <nav class="flex items-center p-0.5 rounded-lg bg-[var(--content,#ECE5D7)] border border-[var(--border,#DDD3C2)] shrink-0" aria-label="學習模式">
-            <button id="mode-game-btn" type="button" class="px-2.5 sm:px-3 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap">實戰對局</button>
-            <button id="mode-drill-btn" type="button" class="px-2.5 sm:px-3 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap">何切特訓</button>
+            <button id="mode-game-btn" type="button" class="px-2 sm:px-3 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap"><span class="sm:hidden">實戰</span><span class="hidden sm:inline">實戰對局</span></button>
+            <button id="mode-drill-btn" type="button" class="px-2 sm:px-3 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap"><span class="sm:hidden">何切</span><span class="hidden sm:inline">何切特訓</span></button>
           </nav>
         </div>
 
@@ -355,22 +426,22 @@
         </div>
 
         <!-- Right Actions -->
-        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <div class="flex items-center gap-1 sm:gap-2 shrink-0">
           <button id="btn-reference" type="button" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[var(--border,#DDD3C2)] bg-[var(--card,#FAF6EE)] hover:bg-[var(--content,#ECE5D7)] text-xs font-medium transition-colors whitespace-nowrap">
             <span>牌理速查</span>
           </button>
           <button id="btn-sound" type="button" class="hidden sm:inline-flex items-center justify-center w-8 h-8 rounded-lg border border-[var(--border,#DDD3C2)] bg-[var(--card,#FAF6EE)] hover:bg-[var(--content,#ECE5D7)] text-xs font-medium transition-colors" title="切換音效" aria-label="切換音效">
             <span id="sound-icon"></span>
           </button>
-          <button id="btn-settings" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--border,#DDD3C2)] bg-[var(--card,#FAF6EE)] hover:bg-[var(--content,#ECE5D7)] text-xs font-medium transition-colors whitespace-nowrap">
+          <button id="btn-settings" type="button" class="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg border border-[var(--border,#DDD3C2)] bg-[var(--card,#FAF6EE)] hover:bg-[var(--content,#ECE5D7)] text-xs font-medium transition-colors whitespace-nowrap">
             <span>設定</span>
           </button>
-          <button id="btn-new-game" type="button" class="inline-flex items-center px-2.5 sm:px-3 py-1.5 rounded-lg bg-[#204B3D] hover:bg-[#183B30] text-[#FAF6EE] text-xs font-medium transition-colors whitespace-nowrap shadow-sm">開新局</button>
+          <button id="btn-new-game" type="button" class="inline-flex items-center px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg bg-[#204B3D] hover:bg-[#183B30] text-[#FAF6EE] text-xs font-medium transition-colors whitespace-nowrap shadow-sm">開新局</button>
         </div>
       </div>
 
       <!-- Compact Mobile Hint Bar (< lg) -->
-      <div class="lg:hidden border-t border-[var(--border,#DDD3C2)] px-3 py-1.5 flex items-center justify-between gap-2 overflow-x-auto bg-[var(--card,#FAF6EE)]">
+      <div class="lg:hidden border-t border-[var(--border,#DDD3C2)] px-2.5 py-1 flex items-center justify-between gap-1.5 overflow-x-auto bg-[var(--card,#FAF6EE)]">
         <span class="text-xs font-medium text-[var(--muted-foreground,#5F665F)] shrink-0">小幫手</span>
         <div class="flex items-center p-0.5 rounded-lg bg-[var(--content,#ECE5D7)] border border-[var(--border,#DDD3C2)] shrink-0" role="radiogroup" aria-label="提示程度">
           <button type="button" data-hint="0" class="hint-btn px-2 py-0.5 rounded-md text-xs font-medium whitespace-nowrap">關</button>
@@ -378,60 +449,65 @@
           <button type="button" data-hint="2" class="hint-btn px-2 py-0.5 rounded-md text-xs font-medium whitespace-nowrap">Lv.2</button>
           <button type="button" data-hint="3" class="hint-btn px-2 py-0.5 rounded-md text-xs font-medium whitespace-nowrap">Lv.3</button>
         </div>
-        <button id="btn-reference-mobile" type="button" class="sm:hidden px-2 py-1 rounded-md border border-[var(--border,#DDD3C2)] text-xs font-medium shrink-0">速查</button>
+        <div class="flex items-center gap-1 shrink-0 sm:hidden">
+          <button id="btn-sound-mobile" type="button" class="inline-flex items-center justify-center w-7 h-7 rounded-md border border-[var(--border,#DDD3C2)] bg-[var(--card,#FAF6EE)] text-xs font-medium" title="切換音效" aria-label="切換音效">
+            <span id="sound-icon-mobile"></span>
+          </button>
+          <button id="btn-reference-mobile" type="button" class="px-2 py-1 rounded-md border border-[var(--border,#DDD3C2)] text-xs font-medium shrink-0">速查</button>
+        </div>
       </div>
     </header>
 
     <!-- Main Workspace -->
-    <main class="flex-1 max-w-[1440px] w-full mx-auto px-2 sm:px-4 lg:px-5 py-2.5 sm:py-4">
+    <main class="flex-1 max-w-[1440px] w-full mx-auto px-1.5 sm:px-4 lg:px-5 py-1.5 sm:py-4">
       <!-- Real-Game View -->
-      <section id="view-game" class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_336px] gap-3 lg:gap-4 items-start">
+      <section id="view-game" class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_336px] gap-2 sm:gap-3 lg:gap-4 items-start">
         <!-- Mahjong Table Arena -->
         <div class="mj-table-scope w-full min-w-0">
-          <div class="mj-wood-frame rounded-2xl p-2 sm:p-3">
-            <div class="mj-felt-surface rounded-xl relative overflow-hidden p-2 sm:p-3 flex flex-col justify-between min-h-[540px] sm:min-h-[610px]">
+          <div class="mj-wood-frame rounded-xl sm:rounded-2xl p-1.5 sm:p-3">
+            <div class="mj-felt-surface rounded-lg sm:rounded-xl relative overflow-hidden p-2 sm:p-3 flex flex-col justify-between min-h-[455px] sm:min-h-[610px]">
               <!-- Top Seat: Seat 2 (對家・靜雅) -->
-              <div class="flex flex-col items-center gap-1.5 z-10">
-                <div id="seat-header-2" class="flex items-center flex-wrap justify-center gap-1.5 px-2.5 py-1 rounded-full bg-black/25 border border-white/10 text-[#F7F2E8] text-xs"></div>
-                <div class="flex items-center justify-center gap-2 flex-wrap">
-                  <div id="seat-hand-2" class="flex items-center gap-0.5"></div>
-                  <div id="seat-melds-2" class="flex items-center gap-1.5"></div>
+              <div class="flex flex-col items-center gap-1 sm:gap-1.5 z-10">
+                <div id="seat-header-2" class="flex items-center flex-wrap justify-center gap-1.5 px-2.5 py-0.5 sm:py-1 rounded-full bg-black/25 border border-white/10 text-[#F7F2E8] text-xs"></div>
+                <div class="flex items-center justify-center gap-1.5 sm:gap-2 flex-wrap">
+                  <div id="seat-hand-2" class="hidden sm:flex items-center gap-0.5"></div>
+                  <div id="seat-melds-2" class="flex items-center gap-1 sm:gap-1.5 flex-wrap justify-center"></div>
                 </div>
-                <div id="seat-flowers-2" class="flex items-center gap-1 min-h-[16px]"></div>
+                <div id="seat-flowers-2" class="flex items-center gap-0.5 sm:gap-1 empty:hidden sm:min-h-[16px]"></div>
               </div>
 
               <!-- Middle Arena: Left Seat + Center Rivers/Hub + Right Seat -->
-              <div class="flex-1 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1 sm:gap-2 my-1.5 sm:my-2">
+              <div class="flex-1 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1 sm:gap-2 my-1 sm:my-2">
                 <!-- Left Seat: Seat 3 (上家・老周) -->
-                <div class="flex flex-col items-center gap-1.5 max-w-[92px] sm:max-w-[120px] z-10">
-                  <div id="seat-header-3" class="flex flex-col items-center gap-0.5 px-2 py-1 rounded-xl bg-black/25 border border-white/10 text-[#F7F2E8] text-xs text-center"></div>
+                <div class="flex flex-col items-center gap-1 max-w-[74px] sm:max-w-[120px] z-10">
+                  <div id="seat-header-3" class="flex flex-col items-center gap-0.5 px-1.5 sm:px-2 py-1 rounded-xl bg-black/25 border border-white/10 text-[#F7F2E8] text-xs text-center"></div>
                   <div id="seat-hand-3" class="hidden sm:flex flex-col gap-0.5 items-center"></div>
                   <div id="seat-melds-3" class="flex flex-col items-center gap-1"></div>
-                  <div id="seat-flowers-3" class="flex flex-wrap justify-center gap-0.5 max-w-[78px]"></div>
+                  <div id="seat-flowers-3" class="flex flex-wrap justify-center gap-0.5 max-w-[68px] sm:max-w-[78px]"></div>
                 </div>
 
                 <!-- Center Rivers & Compass Hub -->
-                <div class="flex flex-col items-center justify-center gap-1.5 sm:gap-2 min-w-0">
+                <div class="flex flex-col items-center justify-center gap-1 sm:gap-2 min-w-0">
                   <!-- Top river (Seat 2) -->
-                  <div id="river-2" class="mj-river-grid justify-center min-h-[36px] sm:min-h-[62px]"></div>
+                  <div id="river-2" class="mj-river-grid justify-center min-h-[28px] sm:min-h-[62px] max-h-[62px] sm:max-h-none overflow-y-auto sm:overflow-visible mj-scroll"></div>
 
                   <!-- Side rivers + Wooden Compass -->
-                  <div class="flex items-center justify-center gap-2 sm:gap-4 w-full">
+                  <div class="flex items-center justify-center gap-1.5 sm:gap-4 w-full">
                     <!-- Left river (Seat 3) -->
                     <div class="hidden sm:flex justify-end min-w-[72px]">
                       <div id="river-3" class="mj-river-side-grid"></div>
                     </div>
 
                     <!-- Wooden Center Compass Hub -->
-                    <div class="mj-compass-hub rounded-2xl px-3 py-2.5 sm:px-4 sm:py-3 text-[#F7F2E8] min-w-[138px] sm:min-w-[162px] text-center relative">
-                      <div class="flex items-center justify-between text-xs opacity-75 mb-1">
+                    <div class="mj-compass-hub rounded-xl sm:rounded-2xl px-2.5 py-1.5 sm:px-4 sm:py-3 text-[#F7F2E8] min-w-[126px] sm:min-w-[162px] text-center relative">
+                      <div class="flex items-center justify-between text-xs opacity-75 mb-0.5 sm:mb-1">
                         <span id="hub-wind-3" class="px-1 rounded transition-colors">北</span>
                         <span id="hub-wind-2" class="px-1 rounded transition-colors">西</span>
                         <span id="hub-wind-1" class="px-1 rounded transition-colors">南</span>
                       </div>
                       <div id="hub-round" class="mj-font-serif font-bold text-sm sm:text-base tracking-widest text-[#F7E8C3]">東風東局</div>
                       <div id="hub-streak" class="text-xs text-[#DFC589] mt-0.5 min-h-[16px]"></div>
-                      <div class="mt-1.5 pt-1.5 border-t border-white/10 flex items-center justify-between text-xs">
+                      <div class="mt-1 sm:mt-1.5 pt-1 sm:pt-1.5 border-t border-white/10 flex items-center justify-between text-xs">
                         <span class="text-[#D8D1C4]">餘 <strong id="hub-wall" class="font-mono tabular-nums text-[#FBF7EE]">60</strong> 張</span>
                         <span id="hub-wind-0" class="px-1 rounded font-semibold transition-colors">東</span>
                       </div>
@@ -444,27 +520,27 @@
                   </div>
 
                   <!-- Mobile compact side rivers -->
-                  <div class="grid grid-cols-2 gap-2 w-full sm:hidden px-1">
+                  <div class="grid grid-cols-2 gap-1.5 w-full sm:hidden px-0.5">
                     <div class="bg-black/15 rounded-lg p-1 flex flex-col items-center">
-                      <span class="text-xs text-[#E8DFCE]/80 mb-0.5">上家河</span>
-                      <div id="river-3-mobile" class="flex flex-wrap justify-center gap-0.5"></div>
+                      <span class="text-xs text-[#E8DFCE]/85 mb-0.5 leading-none">上家・老周</span>
+                      <div id="river-3-mobile" class="flex flex-wrap justify-center gap-0.5 max-h-[54px] overflow-y-auto mj-scroll"></div>
                     </div>
                     <div class="bg-black/15 rounded-lg p-1 flex flex-col items-center">
-                      <span class="text-xs text-[#E8DFCE]/80 mb-0.5">下家河</span>
-                      <div id="river-1-mobile" class="flex flex-wrap justify-center gap-0.5"></div>
+                      <span class="text-xs text-[#E8DFCE]/85 mb-0.5 leading-none">下家・阿明</span>
+                      <div id="river-1-mobile" class="flex flex-wrap justify-center gap-0.5 max-h-[54px] overflow-y-auto mj-scroll"></div>
                     </div>
                   </div>
 
                   <!-- Bottom river (Seat 0) -->
-                  <div id="river-0" class="mj-river-grid justify-center min-h-[36px] sm:min-h-[62px]"></div>
+                  <div id="river-0" class="mj-river-grid justify-center min-h-[28px] sm:min-h-[62px] max-h-[62px] sm:max-h-none overflow-y-auto sm:overflow-visible mj-scroll"></div>
                 </div>
 
                 <!-- Right Seat: Seat 1 (下家・阿明) -->
-                <div class="flex flex-col items-center gap-1.5 max-w-[92px] sm:max-w-[120px] z-10">
-                  <div id="seat-header-1" class="flex flex-col items-center gap-0.5 px-2 py-1 rounded-xl bg-black/25 border border-white/10 text-[#F7F2E8] text-xs text-center"></div>
+                <div class="flex flex-col items-center gap-1 max-w-[74px] sm:max-w-[120px] z-10">
+                  <div id="seat-header-1" class="flex flex-col items-center gap-0.5 px-1.5 sm:px-2 py-1 rounded-xl bg-black/25 border border-white/10 text-[#F7F2E8] text-xs text-center"></div>
                   <div id="seat-hand-1" class="hidden sm:flex flex-col gap-0.5 items-center"></div>
                   <div id="seat-melds-1" class="flex flex-col items-center gap-1"></div>
-                  <div id="seat-flowers-1" class="flex flex-wrap justify-center gap-0.5 max-w-[78px]"></div>
+                  <div id="seat-flowers-1" class="flex flex-wrap justify-center gap-0.5 max-w-[68px] sm:max-w-[78px]"></div>
                 </div>
               </div>
 
@@ -472,40 +548,41 @@
               <div id="table-callout" class="pointer-events-none absolute inset-x-0 top-12 sm:top-16 flex items-center justify-center z-30"></div>
 
               <!-- Player Area: Seat 0 (你) -->
-              <div class="z-20 flex flex-col gap-1.5 pt-1">
+              <div class="z-20 flex flex-col gap-1 sm:gap-1.5 pt-0.5 sm:pt-1">
                 <!-- Contextual Action Bar (胡 / 槓 / 碰 / 吃 / 過 + 確認出牌) -->
-                <div id="action-bar-wrap" class="min-h-[40px] flex flex-wrap items-center justify-center gap-2"></div>
+                <div id="action-bar-wrap" class="min-h-[38px] sm:min-h-[40px] flex flex-wrap items-center justify-center gap-1.5 sm:gap-2"></div>
 
                 <!-- Player Open Melds + Flowers + Status -->
-                <div class="flex flex-wrap items-center justify-between gap-2 px-1">
-                  <div class="flex items-center gap-2 flex-wrap">
-                    <div id="seat-header-0" class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/30 border border-white/12 text-[#F7F2E8] text-xs"></div>
-                    <div id="seat-flowers-0" class="flex items-center gap-1"></div>
+                <div class="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 px-0.5 sm:px-1">
+                  <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                    <div id="seat-header-0" class="flex items-center gap-1.5 px-2.5 py-0.5 sm:py-1 rounded-full bg-black/30 border border-white/12 text-[#F7F2E8] text-xs"></div>
+                    <div id="seat-flowers-0" class="flex items-center gap-0.5 sm:gap-1"></div>
                   </div>
-                  <div id="seat-melds-0" class="flex items-center gap-1.5 flex-wrap justify-end"></div>
+                  <div id="seat-melds-0" class="flex items-center gap-1 sm:gap-1.5 flex-wrap justify-end"></div>
                 </div>
 
-                <!-- Player 16+1 Hand Tiles -->
-                <div class="overflow-x-auto pb-1.5 pt-8 mj-scroll">
-                  <div id="player-hand" class="flex items-end justify-center gap-[2px] sm:gap-[3px] min-w-max mx-auto px-1"></div>
+                <!-- Player 16+1 Hand Tiles (2-row 9-col grid on portrait mobile, single row on >= 640px) -->
+                <div class="sm:overflow-x-auto pb-1 pt-7 sm:pt-8 mj-scroll">
+                  <div id="player-hand" class="mj-hand-rack"></div>
                 </div>
 
                 <!-- Subtle instruction row -->
-                <div id="hand-caption" class="text-center text-xs text-[#E8E0CF]/85 min-h-[16px]"></div>
+                <div id="hand-caption" class="text-center text-xs text-[#E8E0CF]/85 min-h-[16px] px-1"></div>
               </div>
             </div>
           </div>
 
-          <!-- Compact Mobile Coach Strip (< lg) -->
-          <div class="lg:hidden mt-2.5">
-            <button id="mobile-coach-strip" type="button" class="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-[var(--card,#FAF6EE)] border border-[var(--border,#DDD3C2)] shadow-sm text-left">
-              <div class="min-w-0">
-                <div class="flex items-center gap-2">
-                  <span id="mobile-coach-shanten" class="text-xs font-bold px-2 py-0.5 rounded-full bg-[#204B3D] text-[#FAF6EE]">分析中</span>
-                  <span id="mobile-coach-title" class="text-xs font-medium text-[var(--foreground,#1F2421)] truncate">展開查看小幫手建議</span>
+          <!-- Sticky 2-Line Live Mini-Coach Bar (< lg) -->
+          <div class="sticky bottom-1.5 z-20 lg:hidden mt-2 mj-safe-bottom">
+            <button id="mobile-coach-strip" type="button" class="w-full flex flex-col gap-1 px-3 py-2 rounded-xl bg-[var(--card,#FAF6EE)]/95 backdrop-blur-md border border-[var(--border,#DDD3C2)] shadow-lg text-left">
+              <div class="flex items-center justify-between gap-2 w-full">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span id="mobile-coach-shanten" class="text-xs font-bold px-2 py-0.5 rounded-full bg-[#204B3D] text-[#FAF6EE] shrink-0">分析中</span>
+                  <span id="mobile-coach-title" class="text-xs font-bold text-[var(--foreground,#1F2421)] truncate">展開查看小幫手建議</span>
                 </div>
+                <span class="text-xs font-medium text-[#8C6D32] shrink-0">詳情 ▲</span>
               </div>
-              <span class="text-xs font-medium text-[#8C6D32] shrink-0">查看詳情 ▲</span>
+              <div id="mobile-coach-reason" class="text-xs leading-snug text-[var(--muted-foreground,#5F665F)] line-clamp-2 w-full"></div>
             </button>
           </div>
         </div>
@@ -517,11 +594,11 @@
       </section>
 
       <!-- What-to-Discard Drill View (何切特訓) -->
-      <section id="view-drill" class="hidden max-w-4xl mx-auto space-y-4">
-        <div class="bg-[var(--card,#FAF6EE)] border border-[var(--border,#DDD3C2)] rounded-2xl p-4 sm:p-6 shadow-sm space-y-5">
-          <div class="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--border,#DDD3C2)] pb-4">
+      <section id="view-drill" class="hidden max-w-4xl mx-auto space-y-3 sm:space-y-4">
+        <div class="bg-[var(--card,#FAF6EE)] border border-[var(--border,#DDD3C2)] rounded-2xl p-3 sm:p-6 shadow-sm space-y-4 sm:space-y-5">
+          <div class="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--border,#DDD3C2)] pb-3 sm:pb-4">
             <div>
-              <h2 class="mj-font-serif font-bold text-xl tracking-[0.04em] text-[var(--foreground,#1F2421)]">何切特訓</h2>
+              <h2 class="mj-font-serif font-bold text-lg sm:text-xl tracking-[0.04em] text-[var(--foreground,#1F2421)]">何切特訓</h2>
               <p class="text-xs sm:text-sm text-[var(--muted-foreground,#5F665F)] mt-1">在 17 張手牌中選出牌效最優的一張牌，立即檢視精確進張數與拆搭心法。</p>
             </div>
             <div class="flex items-center gap-2 flex-wrap">
@@ -545,12 +622,12 @@
   <!-- Mobile Coach Bottom Sheet Drawer -->
   <div id="mobile-coach-modal" class="hidden fixed inset-0 z-50 lg:hidden">
     <div id="mobile-coach-backdrop" class="absolute inset-0 bg-black/45 backdrop-blur-[1px]"></div>
-    <div class="absolute inset-x-0 bottom-0 max-h-[82vh] bg-[var(--card,#FAF6EE)] border-t border-[var(--border,#DDD3C2)] rounded-t-2xl shadow-2xl flex flex-col mj-sheet-enter">
+    <div class="absolute inset-x-0 bottom-0 max-h-[85dvh] bg-[var(--card,#FAF6EE)] border-t border-[var(--border,#DDD3C2)] rounded-t-2xl shadow-2xl flex flex-col mj-sheet-enter">
       <div class="flex items-center justify-between px-4 py-3 border-b border-[var(--border,#DDD3C2)]">
         <span class="mj-font-serif font-bold text-base">電腦小幫手分析</span>
         <button id="mobile-coach-close" type="button" class="px-2.5 py-1 rounded-lg bg-[var(--content,#ECE5D7)] text-xs font-medium">關閉</button>
       </div>
-      <div id="mobile-coach-content" class="p-4 overflow-y-auto mj-scroll space-y-3.5"></div>
+      <div id="mobile-coach-content" class="p-4 overflow-y-auto mj-scroll space-y-3.5 mj-safe-bottom"></div>
     </div>
   </div>
 
@@ -567,7 +644,7 @@
         <button type="button" data-ref-tab="efficiency" class="ref-tab-btn px-3 py-2 text-xs font-medium border-b-2 transition-colors">牌效心法</button>
         <button type="button" data-ref-tab="tai" class="ref-tab-btn px-3 py-2 text-xs font-medium border-b-2 transition-colors">台數總表</button>
       </div>
-      <div id="reference-body" class="flex-1 overflow-y-auto mj-scroll p-5 space-y-4 text-sm leading-relaxed"></div>
+      <div id="reference-body" class="flex-1 overflow-y-auto mj-scroll p-5 space-y-4 text-sm leading-relaxed mj-safe-bottom"></div>
     </div>
   </div>
 
@@ -2591,6 +2668,7 @@
       badge = "",
       badgeTone = "gold",
       isDrawn = false,
+      drawnCol = null,
       dataAttr = "",
       title = TILE_NAMES[tile] || ""
     } = opts;
@@ -2601,7 +2679,9 @@
     if (disabled) classes.push("mj-tile-disabled");
     if (latest) classes.push("mj-tile-latest");
     if (highlight) classes.push("mj-tile-match-highlight");
-    if (isDrawn) classes.push("mj-drawn-gap");
+    if (isDrawn) classes.push("mj-drawn-gap", "mj-tile-drawn-mobile");
+
+    const colStyle = (isDrawn && drawnCol) ? `style="--mj-drawn-col:${drawnCol};"` : "";
 
     const showIdx = appSettings.showIndex && tile < 27 && (size === "hand" || size === "lg" || size === "md");
     const idxColor = tileSuit(tile) === 0 ? "#B73728" : (tileSuit(tile) === 1 ? "#234B7A" : "#1A6848");
@@ -2621,7 +2701,7 @@
     const tag = (size === "hand" || size === "lg") && !flat ? "button" : "div";
     const typeAttr = tag === "button" ? `type="button"` : "";
 
-    return `<${tag} ${typeAttr} class="${classes.join(" ")}" ${dataAttr} title="${title}" aria-label="${title}">${badgeHTML}${idxHTML}<div ${innerRotate}>${getTileSVG(tile)}</div></${tag}>`;
+    return `<${tag} ${typeAttr} class="${classes.join(" ")}" ${colStyle} ${dataAttr} title="${title}" aria-label="${title}">${badgeHTML}${idxHTML}<div ${innerRotate}>${getTileSVG(tile)}</div></${tag}>`;
   }
 
   // =========================================================================
@@ -3394,11 +3474,13 @@
   // Rendering Functions
   // =========================================================================
   function renderSoundIcon() {
-    const el = document.getElementById("sound-icon");
-    if (!el) return;
-    el.innerHTML = appSettings.sound
+    const svg = appSettings.sound
       ? `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>`
       : `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg>`;
+    const el = document.getElementById("sound-icon");
+    if (el) el.innerHTML = svg;
+    const elm = document.getElementById("sound-icon-mobile");
+    if (elm) elm.innerHTML = svg;
   }
 
   function renderHeaderControls() {
@@ -3406,8 +3488,8 @@
     const md = document.getElementById("mode-drill-btn");
     const activeCls = "bg-[var(--card,#FAF6EE)] text-[var(--foreground,#1F2421)] shadow-sm";
     const idleCls = "text-[var(--muted-foreground,#5F665F)] hover:text-[var(--foreground,#1F2421)]";
-    mg.className = `px-2.5 sm:px-3 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${currentMode === "game" ? activeCls : idleCls}`;
-    md.className = `px-2.5 sm:px-3 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${currentMode === "drill" ? activeCls : idleCls}`;
+    mg.className = `px-2 sm:px-3 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${currentMode === "game" ? activeCls : idleCls}`;
+    md.className = `px-2 sm:px-3 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${currentMode === "drill" ? activeCls : idleCls}`;
 
     document.querySelectorAll(".hint-btn").forEach(btn => {
       const lv = Number(btn.dataset.hint);
@@ -3439,7 +3521,6 @@
   function renderTable() {
     if (!game) return;
     // Hub
-    const dealerWindStr = WINDS[seatWindOf(game.dealerSeat, game.dealerSeat)];
     document.getElementById("hub-round").textContent = `${WINDS[game.roundWind]}風${WINDS[(matchState.handNumber - 1) % 4]}局`;
     document.getElementById("hub-streak").textContent = game.dealerStreak > 0 ? `連 ${game.dealerStreak} 拉 ${game.dealerStreak}` : `莊家：${game.players[game.dealerSeat].name}`;
     document.getElementById("hub-wall").textContent = Math.max(0, game.wall.length - DEAD_WALL_COUNT);
@@ -3463,14 +3544,17 @@
       const turnRing = isTurn ? "border-[#E5BF68] bg-[#204B3D]/90" : "border-white/10 bg-black/25";
       header.className = header.className.replace(/border-\S+/g, "").replace(/bg-\S+/g, "") + ` ${turnRing}`;
       if (s === 0 || s === 2) {
+        const oppCountPill = s === 2 ? `<span class="sm:hidden px-1.5 py-[1px] rounded bg-white/15 text-[#F7E8C3] font-mono tabular-nums text-xs leading-tight">${p.hand.length}張</span>` : "";
         header.innerHTML =
           `<span class="w-5 h-5 rounded-full inline-flex items-center justify-center font-bold mj-font-serif ${isDealer ? "bg-[#B73728] text-[#FAF6EE]" : "bg-[#C29D53]/90 text-[#1F2421]"}">${w}</span>` +
           `<span class="font-semibold">${p.name}</span>` +
-          `<span class="font-mono tabular-nums text-[#E8DFCE]">${matchState.scores[s].toLocaleString()}</span>`;
+          `<span class="font-mono tabular-nums text-[#E8DFCE]">${matchState.scores[s].toLocaleString()}</span>` +
+          oppCountPill;
       } else {
         header.innerHTML =
           `<div class="flex items-center gap-1"><span class="w-4 h-4 rounded-full inline-flex items-center justify-center font-bold mj-font-serif ${isDealer ? "bg-[#B73728] text-[#FAF6EE]" : "bg-[#C29D53]/90 text-[#1F2421]"}" style="font-size:11px;">${w}</span><span class="font-semibold">${p.name}</span></div>` +
-          `<span class="font-mono tabular-nums text-[#E8DFCE]">${matchState.scores[s].toLocaleString()}</span>`;
+          `<div class="flex items-center gap-1 font-mono tabular-nums text-[#E8DFCE]"><span>${matchState.scores[s].toLocaleString()}</span></div>` +
+          `<span class="sm:hidden px-1.5 py-[1px] rounded bg-white/12 text-[#F7E8C3] font-mono tabular-nums text-xs leading-tight">${p.hand.length}張</span>`;
       }
 
       // Flowers
@@ -3514,9 +3598,10 @@
     if (r1m) r1m.innerHTML = riverRender(1, "xs");
     if (r3m) r3m.innerHTML = riverRender(3, "xs");
 
-    // Player hand (16+1)
+    // Player hand (2-row 9-col portrait rack on < 640px, single horizontal row on >= 640px)
     const { tiles: dispHand, hasDrawnSep } = getDisplayHand0();
     const handEl = document.getElementById("player-hand");
+    handEl.classList.toggle("mj-hand-short", dispHand.length <= 9);
     const isMyTurn = game.phase === "discard" && game.turnSeat === 0;
     const hintLv = appSettings.hintLevel;
 
@@ -3529,6 +3614,13 @@
         if (idx < 3) top3Set.add(c.tile);
       });
       bestTile = cachedAnalysis.data.best.tile;
+    }
+
+    // For 2-row 9-col portrait grid, place drawn tile in col `(len - 10) + 2` (or next row start if >9)
+    let drawnCol = null;
+    if (hasDrawnSep && dispHand.length >= 10) {
+      const colAfterGap = (dispHand.length - 10) + 2;
+      drawnCol = colAfterGap <= 9 ? colAfterGap : null;
     }
 
     handEl.innerHTML = dispHand.map((t, i) => {
@@ -3553,6 +3645,7 @@
         selected: isSelected,
         disabled: !isMyTurn,
         isDrawn,
+        drawnCol: isDrawn ? drawnCol : null,
         badge,
         badgeTone,
         bestDot,
@@ -3567,9 +3660,9 @@
     } else if (game.phase === "claim") {
       cap.textContent = `${game.players[game.pendingClaim.discardedBy].name} 打出「${TILE_NAMES[game.pendingClaim.tile]}」，請選擇吃、碰、槓、胡或過。`;
     } else if (isMyTurn) {
-      cap.textContent = appSettings.confirmDiscard
-        ? "點一下選取牌並查看小幫手分析，再點一次（或按 Enter／出牌鈕）打出。"
-        : "點擊手牌即可直接打出；滑鼠懸停可同時高亮牌河中的相同牌張。";
+      cap.innerHTML = appSettings.confirmDiscard
+        ? `<span class="sm:hidden">點一下選取看原因・再點或按「打出」出牌</span><span class="hidden sm:inline">點一下選取牌並查看小幫手分析，再點一次（或按 Enter／出牌鈕）打出。</span>`
+        : `<span class="sm:hidden">點擊手牌即可直接打出。</span><span class="hidden sm:inline">點擊手牌即可直接打出；滑鼠懸停可同時高亮牌河中的相同牌張。</span>`;
     } else {
       cap.textContent = `${game.players[game.turnSeat].name} 思考出牌中⋯`;
     }
@@ -3592,42 +3685,42 @@
         items.push(`<span class="px-2.5 py-1 rounded-full text-xs font-medium border border-white/15 ${cls}">小幫手：${callHint.label}</span>`);
       }
       if (options.canHu) {
-        items.push(`<button type="button" id="act-hu" class="px-5 py-1.5 rounded-xl bg-[#B73728] hover:bg-[#9D2E21] text-[#FAF6EE] text-sm font-bold shadow-lg border border-[#E5C178]">胡牌！</button>`);
+        items.push(`<button type="button" id="act-hu" class="min-h-[38px] sm:min-h-0 px-5 py-1.5 rounded-xl bg-[#B73728] hover:bg-[#9D2E21] text-[#FAF6EE] text-sm font-bold shadow-lg border border-[#E5C178]">胡牌！</button>`);
       }
       if (options.canKan) {
-        items.push(`<button type="button" id="act-kan" class="px-4 py-1.5 rounded-xl bg-[#C29D53] hover:bg-[#B28C43] text-[#1F2421] text-sm font-bold shadow-md">明槓 ${TILE_SHORT[tile]}</button>`);
+        items.push(`<button type="button" id="act-kan" class="min-h-[38px] sm:min-h-0 px-4 py-1.5 rounded-xl bg-[#C29D53] hover:bg-[#B28C43] text-[#1F2421] text-sm font-bold shadow-md">明槓 ${TILE_SHORT[tile]}</button>`);
       }
       if (options.canPon) {
-        items.push(`<button type="button" id="act-pon" class="px-4 py-1.5 rounded-xl bg-[#FBF7EE] hover:bg-[#EFE7D6] text-[#1F2421] text-sm font-bold shadow-md border border-[#C29D53]">碰 ${TILE_SHORT[tile]}</button>`);
+        items.push(`<button type="button" id="act-pon" class="min-h-[38px] sm:min-h-0 px-4 py-1.5 rounded-xl bg-[#FBF7EE] hover:bg-[#EFE7D6] text-[#1F2421] text-sm font-bold shadow-md border border-[#C29D53]">碰 ${TILE_SHORT[tile]}</button>`);
       }
       if (options.chiCombos.length === 1) {
         const c = options.chiCombos[0];
-        items.push(`<button type="button" data-chi-idx="0" class="act-chi-direct px-4 py-1.5 rounded-xl bg-[#FBF7EE] hover:bg-[#EFE7D6] text-[#1F2421] text-sm font-bold shadow-md border border-[#1A6848]">吃 ${c.all.map(t => TILE_SHORT[t]).join("-")}</button>`);
+        items.push(`<button type="button" data-chi-idx="0" class="act-chi-direct min-h-[38px] sm:min-h-0 px-4 py-1.5 rounded-xl bg-[#FBF7EE] hover:bg-[#EFE7D6] text-[#1F2421] text-sm font-bold shadow-md border border-[#1A6848]">吃 ${c.all.map(t => TILE_SHORT[t]).join("-")}</button>`);
       } else if (options.chiCombos.length > 1) {
-        items.push(`<button type="button" id="act-chi-toggle" class="px-4 py-1.5 rounded-xl bg-[#FBF7EE] hover:bg-[#EFE7D6] text-[#1F2421] text-sm font-bold shadow-md border border-[#1A6848]">吃 ▾</button>`);
+        items.push(`<button type="button" id="act-chi-toggle" class="min-h-[38px] sm:min-h-0 px-4 py-1.5 rounded-xl bg-[#FBF7EE] hover:bg-[#EFE7D6] text-[#1F2421] text-sm font-bold shadow-md border border-[#1A6848]">吃 ▾</button>`);
         if (showChiPicker) {
           options.chiCombos.forEach((c, idx) => {
-            items.push(`<button type="button" data-chi-idx="${idx}" class="act-chi-direct px-3 py-1 rounded-lg bg-[#1A6848] text-[#FAF6EE] text-xs font-semibold shadow">${c.all.map(t => TILE_SHORT[t]).join("-")}</button>`);
+            items.push(`<button type="button" data-chi-idx="${idx}" class="act-chi-direct min-h-[36px] sm:min-h-0 px-3 py-1 rounded-lg bg-[#1A6848] text-[#FAF6EE] text-xs font-semibold shadow">${c.all.map(t => TILE_SHORT[t]).join("-")}</button>`);
           });
         }
       }
-      items.push(`<button type="button" id="act-pass" class="px-4 py-1.5 rounded-xl bg-black/45 hover:bg-black/60 text-[#F7F2E8] text-sm font-medium border border-white/20">過</button>`);
+      items.push(`<button type="button" id="act-pass" class="min-h-[38px] sm:min-h-0 px-4 py-1.5 rounded-xl bg-black/45 hover:bg-black/60 text-[#F7F2E8] text-sm font-medium border border-white/20">過</button>`);
     } else if (game.phase === "discard" && game.turnSeat === 0) {
       const self = getPlayerSelfActions();
       if (self.canTsumo) {
-        items.push(`<button type="button" id="act-tsumo" class="px-5 py-1.5 rounded-xl bg-[#B73728] hover:bg-[#9D2E21] text-[#FAF6EE] text-sm font-bold shadow-lg border border-[#E5C178]">自摸！</button>`);
+        items.push(`<button type="button" id="act-tsumo" class="min-h-[38px] sm:min-h-0 px-5 py-1.5 rounded-xl bg-[#B73728] hover:bg-[#9D2E21] text-[#FAF6EE] text-sm font-bold shadow-lg border border-[#E5C178]">自摸！</button>`);
       }
       for (const t of self.ankan) {
-        items.push(`<button type="button" data-ankan="${t}" class="act-ankan px-3.5 py-1.5 rounded-xl bg-[#C29D53] hover:bg-[#B28C43] text-[#1F2421] text-xs font-bold shadow">暗槓 ${TILE_SHORT[t]}</button>`);
+        items.push(`<button type="button" data-ankan="${t}" class="act-ankan min-h-[36px] sm:min-h-0 px-3.5 py-1.5 rounded-xl bg-[#C29D53] hover:bg-[#B28C43] text-[#1F2421] text-xs font-bold shadow">暗槓 ${TILE_SHORT[t]}</button>`);
       }
       for (const k of self.kakan) {
-        items.push(`<button type="button" data-kakan-idx="${k.meldIndex}" data-kakan-tile="${k.tile}" class="act-kakan px-3.5 py-1.5 rounded-xl bg-[#C29D53] hover:bg-[#B28C43] text-[#1F2421] text-xs font-bold shadow">加槓 ${TILE_SHORT[k.tile]}</button>`);
+        items.push(`<button type="button" data-kakan-idx="${k.meldIndex}" data-kakan-tile="${k.tile}" class="act-kakan min-h-[36px] sm:min-h-0 px-3.5 py-1.5 rounded-xl bg-[#C29D53] hover:bg-[#B28C43] text-[#1F2421] text-xs font-bold shadow">加槓 ${TILE_SHORT[k.tile]}</button>`);
       }
       if (selectedHandIndex !== null && appSettings.confirmDiscard) {
         const disp = getDisplayHand0().tiles;
         const t = disp[selectedHandIndex];
         if (t !== undefined) {
-          items.push(`<button type="button" id="act-confirm-discard" class="px-4 py-1.5 rounded-xl bg-[#FBF7EE] hover:bg-[#EFE7D6] text-[#1F2421] text-xs sm:text-sm font-bold shadow-md border border-[#C29D53]">打出 ${TILE_NAMES[t]}</button>`);
+          items.push(`<button type="button" id="act-confirm-discard" class="min-h-[38px] sm:min-h-0 px-5 py-1.5 rounded-xl bg-[#FBF7EE] hover:bg-[#EFE7D6] text-[#1F2421] text-sm font-bold shadow-md border border-[#C29D53]">打出 ${TILE_NAMES[t]}</button>`);
         }
       }
     }
@@ -4000,22 +4093,67 @@
     if (desk) desk.innerHTML = buildCoachMarkup(false);
     if (mob) mob.innerHTML = buildCoachMarkup(true);
 
-    // Update mobile compact strip
+    // Update sticky 2-line mobile mini-coach bar
     const shBadge = document.getElementById("mobile-coach-shanten");
     const titleEl = document.getElementById("mobile-coach-title");
+    const reasonEl = document.getElementById("mobile-coach-reason");
     if (shBadge && titleEl && game) {
       const s = cachedAnalysis?.mode === "17" ? cachedAnalysis.data.shantenBefore : (cachedAnalysis?.data?.shanten ?? 4);
       shBadge.textContent = shantenLabel(s);
       if (appSettings.hintLevel === 0) {
         titleEl.textContent = "專注模式（提示已關閉）";
+        if (reasonEl) { reasonEl.textContent = ""; reasonEl.classList.add("hidden"); }
       } else if (cachedAnalysis?.mode === "17") {
-        titleEl.textContent = appSettings.hintLevel >= 2
-          ? `推薦打出：${TILE_NAMES[cachedAnalysis.data.best.tile]}（${cachedAnalysis.data.best.totalUkeire} 張進張）`
-          : "輕量模式：點擊展開查看明細";
+        if (appSettings.hintLevel === 1) {
+          titleEl.textContent = "輕量模式：點開查看向聽明細";
+          if (reasonEl) {
+            if (lastFeedback && (lastFeedback.rating === "mistake" || lastFeedback.ukeireDiff >= 4)) {
+              reasonEl.textContent = `上一手建議改切「${TILE_NAMES[lastFeedback.bestTile]}」（少 ${lastFeedback.ukeireDiff} 張進張）`;
+              reasonEl.classList.remove("hidden");
+            } else {
+              reasonEl.textContent = ""; reasonEl.classList.add("hidden");
+            }
+          }
+        } else {
+          const disp = getDisplayHand0().tiles;
+          const selTile = selectedHandIndex !== null ? disp[selectedHandIndex] : null;
+          const item = selTile !== null
+            ? cachedAnalysis.data.candidates.find(c => c.tile === selTile)
+            : cachedAnalysis.data.best;
+          if (item) {
+            const isBest = item.tile === cachedAnalysis.data.best.tile;
+            titleEl.textContent = selTile !== null
+              ? `選中「${TILE_NAMES[item.tile]}」・${isBest ? "最佳解" : item.shortTag}`
+              : `推薦打「${TILE_NAMES[item.tile]}」・${item.totalUkeire} 張進張`;
+            if (reasonEl) {
+              const det = item.detail;
+              if (!isBest && det?.lostUkeire?.length > 0) {
+                reasonEl.textContent = `比「${TILE_NAMES[cachedAnalysis.data.best.tile]}」少：${formatUkeireSummary(det.lostUkeire, 4)}`;
+              } else {
+                reasonEl.textContent = det ? det.headline : item.reason;
+              }
+              reasonEl.classList.remove("hidden");
+            }
+          }
+        }
       } else if (game.phase === "claim" && game.pendingClaim) {
         titleEl.textContent = game.pendingClaim.callHint.label;
+        if (reasonEl) {
+          reasonEl.textContent = appSettings.hintLevel >= 2 ? game.pendingClaim.callHint.reason : "";
+          reasonEl.classList.toggle("hidden", appSettings.hintLevel < 2);
+        }
       } else {
-        titleEl.textContent = "等待其他玩家出牌";
+        titleEl.textContent = `${game.players[game.turnSeat].name} 思考出牌中⋯`;
+        if (reasonEl) {
+          if (lastFeedback && appSettings.hintLevel >= 3) {
+            reasonEl.textContent = lastFeedback.chosenTile === lastFeedback.bestTile
+              ? `上一手「${TILE_NAMES[lastFeedback.chosenTile]}」為最佳解（${lastFeedback.chosen.totalUkeire} 張進張）`
+              : `上一手可改打「${TILE_NAMES[lastFeedback.bestTile]}」（多 ${lastFeedback.ukeireDiff} 張進張）`;
+            reasonEl.classList.remove("hidden");
+          } else {
+            reasonEl.textContent = ""; reasonEl.classList.add("hidden");
+          }
+        }
       }
     }
 
@@ -4191,8 +4329,8 @@
                   <span>第 ${m.turn} 巡</span>
                   <span class="text-[#B73728]">${m.shantenDiff > 0 ? `退 ${m.shantenDiff} 向聽` : `少 ${m.ukeireDiff} 張進張`}</span>
                 </div>
-                <div class="mj-table-scope p-2 rounded-lg mj-felt-surface overflow-x-auto mj-scroll">
-                  <div class="flex items-center gap-[2px] min-w-max mx-auto justify-center">
+                <div class="mj-table-scope p-2 rounded-lg mj-felt-surface">
+                  <div class="flex flex-wrap items-center gap-[3px] justify-center">
                     ${m.handBefore.map(t => renderTileHTML(t, {
                       size: "xs",
                       flat: true,
@@ -4404,9 +4542,9 @@
       </div>
 
       <div class="mj-table-scope">
-        <div class="mj-wood-frame rounded-2xl p-2 sm:p-2.5">
-          <div class="mj-felt-surface rounded-xl px-2 py-8 sm:px-4 sm:py-9 overflow-x-auto mj-scroll">
-            <div class="flex items-end justify-center gap-[3px] sm:gap-1 min-w-max mx-auto">
+        <div class="mj-wood-frame rounded-xl sm:rounded-2xl p-1.5 sm:p-2.5">
+          <div class="mj-felt-surface rounded-lg sm:rounded-xl px-2 py-6 sm:px-4 sm:py-9 sm:overflow-x-auto mj-scroll">
+            <div class="mj-hand-rack">
               ${p.tiles.map((t, i) => renderTileHTML(t, {
                 size: "hand",
                 selected: drillState.answered && t === analysis.best.tile,
@@ -4691,13 +4829,16 @@
     document.getElementById("mobile-coach-close").onclick = () => document.getElementById("mobile-coach-modal").classList.add("hidden");
     document.getElementById("mobile-coach-backdrop").onclick = () => document.getElementById("mobile-coach-modal").classList.add("hidden");
 
-    // Sound Toggle
-    document.getElementById("btn-sound").onclick = () => {
+    // Sound Toggle (desktop & mobile)
+    const toggleSound = () => {
       appSettings.sound = !appSettings.sound;
       saveStorage();
       renderSoundIcon();
       if (appSettings.sound) playClack(1.1, 0.16);
     };
+    document.getElementById("btn-sound").onclick = toggleSound;
+    const btnSoundMob = document.getElementById("btn-sound-mobile");
+    if (btnSoundMob) btnSoundMob.onclick = toggleSound;
 
     // Settings Modal
     const openSettings = () => {
