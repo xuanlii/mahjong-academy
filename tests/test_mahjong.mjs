@@ -17,7 +17,8 @@ vm.runInContext(
   engineCode + `\n;this.__E = {
     DEAD_WALL_COUNT, buildWall, isFlower, sortTiles, tilesToCounts34,
     isWinningHand, calcShanten, analyzeHand16, analyzeDiscards17,
-    scoreTaiwanHand, getChiCombos, getSelfKongOptions, evaluateCallDecision,
+    extractDetailedStructure, scoreTaiwanHand, getChiCombos,
+    getSelfKongOptions, evaluateCallDecision, shantenLabel,
     CLASSIC_DRILLS, TILE_NAMES
   };`,
   context
@@ -176,13 +177,50 @@ assert.ok(hasItem(s, "全求人"));
 assert.ok(hasItem(s, "單吊（獨聽）"));
 console.log("PASS: scoreTaiwanHand (all major yaku checks)");
 
-// 5. Verify all CLASSIC_DRILLS have 17 valid tiles and produce ranked candidates
+// 5. Verify detailed teaching explanations, extractDetailedStructure conservation, call details & all 10 CLASSIC_DRILLS
+assert.equal(E.CLASSIC_DRILLS.length, 10, "Expected 10 curated CLASSIC_DRILLS puzzles");
 for (const d of E.CLASSIC_DRILLS) {
   assert.equal(d.tiles.length, 17, `Classic drill ${d.id} must have 17 tiles`);
+  assert.ok(typeof d.lesson === "string" && d.lesson.length >= 10, `Classic drill ${d.id} missing rich lesson`);
+  const det = E.extractDetailedStructure(E.tilesToCounts34(d.tiles), []);
+  const tileTotal =
+    det.melds.reduce((s, m) => s + m.tiles.length, 0) +
+    det.pairs.reduce((s, p) => s + p.tiles.length, 0) +
+    det.taatsu.reduce((s, t) => s + t.tiles.length, 0) +
+    det.singles.length;
+  assert.equal(tileTotal, 17, `extractDetailedStructure tile conservation failed on ${d.id}: ${tileTotal}`);
+
   const r = E.analyzeDiscards17(d.tiles, [], null, 0);
   assert.ok(r.candidates.length >= 2, `Classic drill ${d.id} should have >=2 candidates`);
+  assert.ok(r.detailedStructure && r.detailedStructure.melds, "Missing detailedStructure on analyzeDiscards17 result");
+  for (const c of r.candidates) {
+    assert.ok(c.shortTag && c.shortTag.length >= 2, `Missing shortTag on ${d.id} tile ${c.tile}`);
+    assert.ok(c.reason && c.reason.length >= 8, `Missing reason on ${d.id} tile ${c.tile}`);
+    assert.ok(c.detail && c.detail.headline && c.detail.principle, `Missing detail fields on ${d.id}`);
+    assert.ok(Array.isArray(c.detail.bullets) && c.detail.bullets.length === 4, `Expected 4 explanation bullets on ${d.id}`);
+    assert.ok(Array.isArray(c.detail.lostUkeire), `Expected lostUkeire array on ${d.id}`);
+  }
+  const worse = r.candidates.find(c => c.totalUkeire < r.best.totalUkeire);
+  if (worse) {
+    assert.ok(worse.detail.lostUkeire.length > 0 || worse.shanten > r.best.shanten, `Expected lostUkeire populated for suboptimal choice in ${d.id}`);
+  }
 }
-console.log(`PASS: CLASSIC_DRILLS (${E.CLASSIC_DRILLS.length} puzzles verified)`);
+// Check evaluateCallDecision structured details (pon on yaku + pass on early non-yaku)
+const callState = {
+  dealerSeat: 0, roundWind: 0, wall: new Array(60).fill(0),
+  players: [
+    { hand: [0,1,2, 4,5, 9,10,11, 13,14, 18,19,20, 31,31, 27], melds: [], discards: [] },
+    { hand: [], melds: [], discards: [] },
+    { hand: [], melds: [], discards: [] },
+    { hand: [], melds: [], discards: [] }
+  ]
+};
+const ponRec = E.evaluateCallDecision(0, 31, { canHu: false, canPon: true, canKan: false, chiCombos: [] }, callState);
+assert.equal(ponRec.action, "pon", "Should recommend pon on dragon 紅中");
+assert.ok(Array.isArray(ponRec.details) && ponRec.details.length === 3, "Expected 3 structured call details");
+const passRec = E.evaluateCallDecision(0, 12, { canHu: false, canPon: false, canKan: false, chiCombos: [{ use: [13,14], all: [12,13,14] }] }, callState);
+assert.ok(Array.isArray(passRec.details) && passRec.details.length === 3, "Expected 3 structured details on chi/pass decision");
+console.log(`PASS: Detailed explanations, call details & CLASSIC_DRILLS (${E.CLASSIC_DRILLS.length} puzzles verified)`);
 
 // 6. Full 40-hand 4-AI simulation stress test (conservation + invariants + 0 crashes)
 let winCount = 0, drawCount = 0;
