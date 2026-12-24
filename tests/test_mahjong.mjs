@@ -19,7 +19,8 @@ vm.runInContext(
     isWinningHand, calcShanten, analyzeHand16, analyzeDiscards17,
     extractDetailedStructure, scoreTaiwanHand, getChiCombos,
     getSelfKongOptions, evaluateCallDecision, shantenLabel,
-    CLASSIC_DRILLS, TILE_NAMES
+    plainDistanceText, classifyMistakeHabit, buildPlainReviewExplanation,
+    buildRoundPlainSummary, CLASSIC_DRILLS, TILE_NAMES
   };`,
   context
 );
@@ -221,6 +222,61 @@ assert.ok(Array.isArray(ponRec.details) && ponRec.details.length === 3, "Expecte
 const passRec = E.evaluateCallDecision(0, 12, { canHu: false, canPon: false, canKan: false, chiCombos: [{ use: [13,14], all: [12,13,14] }] }, callState);
 assert.ok(Array.isArray(passRec.details) && passRec.details.length === 3, "Expected 3 structured details on chi/pass decision");
 console.log(`PASS: Detailed explanations, call details & CLASSIC_DRILLS (${E.CLASSIC_DRILLS.length} puzzles verified)`);
+
+// 5b. Plain-language post-hand review helpers
+assert.equal(E.plainDistanceText(-1), "已經胡牌");
+assert.ok(E.plainDistanceText(0).includes("已經聽牌"));
+assert.ok(E.plainDistanceText(1).includes("只差 1 步"));
+assert.ok(E.plainDistanceText(2).includes("還差 2 步"));
+
+const sampleDrill = E.CLASSIC_DRILLS[0]; // [0,1,2, 4,5, 9,10,11, 13,14,15, 19,20, 23,23, 27, 30]
+const sampleAna = E.analyzeDiscards17(sampleDrill.tiles, [], null, 0);
+const badMeld = sampleAna.candidates.find(c => c.tile === 1); // breaks sequence 123m
+const badRyanmen = sampleAna.candidates.find(c => c.tile === 4); // breaks ryanmen 45m
+const badEye = sampleAna.candidates.find(c => c.tile === 23); // breaks unique pair 6s
+const testLog = [];
+for (const [idx, ch] of [badMeld, badRyanmen, badEye].entries()) {
+  const entry = {
+    turn: idx + 1,
+    playerTurn: idx + 1,
+    handBefore: sampleDrill.tiles,
+    chosenTile: ch.tile,
+    chosen: { shanten: ch.shanten, totalUkeire: ch.totalUkeire, ukeire: ch.ukeire.slice(0, 6), shortTag: ch.shortTag, reason: ch.reason, detail: ch.detail },
+    bestTile: sampleAna.best.tile,
+    best: { shanten: sampleAna.best.shanten, totalUkeire: sampleAna.best.totalUkeire, ukeire: sampleAna.best.ukeire.slice(0, 6), shortTag: sampleAna.best.shortTag, reason: sampleAna.best.reason, detail: sampleAna.best.detail },
+    lostUkeire: ch.detail.lostUkeire.slice(0, 6),
+    ukeireDiff: Math.max(0, sampleAna.best.totalUkeire - ch.totalUkeire),
+    shantenDiff: Math.max(0, ch.shanten - sampleAna.best.shanten),
+    rating: ch.shanten > sampleAna.best.shanten ? "mistake" : "suboptimal",
+    impactScore: (ch.shanten - sampleAna.best.shanten) * 100 + Math.max(0, sampleAna.best.totalUkeire - ch.totalUkeire)
+  };
+  testLog.push(entry);
+  const plain = E.buildPlainReviewExplanation(entry);
+  assert.ok(plain.badgeText.length > 0 && plain.whatWentWrong.length > 10 && plain.whyBestIsBetter.length > 10 && plain.simpleTip.length > 8);
+  // Ensure no bare unexplained jargon leaks into beginner-facing plain review sentences
+  for (const field of [plain.badgeText, plain.whatWentWrong, plain.whyBestIsBetter, plain.simpleTip]) {
+    assert.ok(!field.includes("向聽") && !field.includes("進張") && !field.includes("客風") && !field.includes("么九") && !field.includes("雀頭"), `Found raw jargon in plain review: ${field}`);
+  }
+}
+const sumWithMistakes = E.buildRoundPlainSummary(testLog, { kind: "win", winnerSeat: 1, player0EndShanten: 1, player0EndWaits: [] });
+assert.ok(sumWithMistakes.topHabitLabel.length > 0 && sumWithMistakes.topHabitTip.length > 8 && sumWithMistakes.endNote.includes("只差 1 步"));
+
+const bestEntry = {
+  turn: 1, playerTurn: 1, handBefore: sampleDrill.tiles,
+  chosenTile: sampleAna.best.tile,
+  chosen: { shanten: sampleAna.best.shanten, totalUkeire: sampleAna.best.totalUkeire, shortTag: sampleAna.best.shortTag, detail: sampleAna.best.detail },
+  bestTile: sampleAna.best.tile,
+  best: { shanten: sampleAna.best.shanten, totalUkeire: sampleAna.best.totalUkeire, shortTag: sampleAna.best.shortTag, detail: sampleAna.best.detail },
+  lostUkeire: [], ukeireDiff: 0, shantenDiff: 0, rating: "best", impactScore: 0
+};
+const sumFlawless = E.buildRoundPlainSummary([bestEntry], { kind: "draw", player0EndShanten: 0, player0EndWaits: [3, 6] });
+assert.equal(sumFlawless.gradeLabel, "發揮超穩");
+assert.ok(sumFlawless.highlightMove && sumFlawless.endNote.includes("已經聽牌"));
+
+const sumEmpty = E.buildRoundPlainSummary([], { kind: "win", winnerSeat: 2, player0EndShanten: 2, player0EndWaits: [] });
+assert.equal(sumEmpty.total, 0);
+assert.ok(sumEmpty.headline.includes("還沒輪到你"));
+console.log("PASS: Plain-language review helpers (jargon-free checks & summaries OK)");
 
 // 6. Full 40-hand 4-AI simulation stress test (conservation + invariants + 0 crashes)
 let winCount = 0, drawCount = 0;

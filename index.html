@@ -189,6 +189,15 @@
         0 4px 12px rgba(229, 185, 92, 0.45) !important;
     }
 
+    .mj-tile-rec-ring {
+      border-color: #2E9B6E !important;
+      box-shadow:
+        0 0 0 2.5px #38B57F,
+        0 1.5px 0 #DFD4BE,
+        0 3px 0 #1A6848,
+        0 4px 12px rgba(56, 181, 127, 0.5) !important;
+    }
+
     .mj-tile-flat {
       box-shadow:
         0 1px 0 #DFD4BE,
@@ -711,7 +720,7 @@
       <div id="result-header" class="px-5 py-4 border-b border-[var(--border,#DDD3C2)] flex items-center justify-between gap-3 bg-[#204B3D] text-[#FAF6EE]"></div>
       <div class="flex items-center gap-1 px-5 pt-2.5 border-b border-[var(--border,#DDD3C2)] bg-[var(--card,#FAF6EE)]">
         <button type="button" data-res-tab="summary" class="res-tab-btn px-3 py-2 text-xs sm:text-sm font-medium border-b-2 transition-colors">本局結算</button>
-        <button type="button" data-res-tab="review" class="res-tab-btn px-3 py-2 text-xs sm:text-sm font-medium border-b-2 transition-colors">關鍵覆盤分析</button>
+        <button type="button" data-res-tab="review" class="res-tab-btn px-3 py-2 text-xs sm:text-sm font-medium border-b-2 transition-colors">白話覆盤</button>
       </div>
       <div id="result-body" class="flex-1 overflow-y-auto mj-scroll p-4 sm:p-5 space-y-4"></div>
       <div class="px-5 py-3.5 border-t border-[var(--border,#DDD3C2)] flex items-center justify-between gap-3 bg-[var(--card,#FAF6EE)]">
@@ -2369,6 +2378,355 @@
     return `${s} 向聽`;
   }
 
+  // Plain-language distance description for beginners (no bare "向聽" jargon)
+  function plainDistanceText(shanten) {
+    if (shanten <= -1) return "已經胡牌";
+    if (shanten === 0) return "已經聽牌（只差最後 1 張就胡）";
+    if (shanten === 1) return "離聽牌只差 1 步（再湊好 1 組就聽牌）";
+    return `離聽牌還差 ${shanten} 步`;
+  }
+
+  // Short plain status for side-by-side comparison cards
+  function plainDistanceShort(shanten) {
+    if (shanten <= -1) return "已經胡牌";
+    if (shanten === 0) return "直接聽牌";
+    if (shanten === 1) return "只差 1 步聽牌";
+    return `還差 ${shanten} 步聽牌`;
+  }
+
+  // Format incoming tiles list in plain friendly wording (e.g., "三萬(4張)、六萬(4張)")
+  function formatPlainTileList(list, max = 4) {
+    if (!list || list.length === 0) return "";
+    const text = list.slice(0, max).map(u => `${TILE_NAMES[u.tile]}(${u.remaining}張)`).join("、");
+    return list.length > max ? `${text} 等 ${list.length} 種` : text;
+  }
+
+  // Classify a mistake turn into a clear, actionable everyday habit
+  function classifyMistakeHabit(entry) {
+    const cRole = entry?.chosen?.detail?.roleTag || "";
+    const bRole = entry?.best?.detail?.roleTag || "";
+    const shantenDiff = entry?.shantenDiff || 0;
+    const bestShanten = entry?.best?.shanten ?? 9;
+
+    if (cRole === "順子中牌" || cRole === "完整暗刻" || cRole === "字牌暗刻") {
+      return {
+        key: "broken_meld",
+        label: "不小心拆掉已經湊好的組",
+        advice: "打牌前先用眼睛圈出「已經連成 3 張的順子」或「3 張一樣的牌」，這些都是最珍貴的進度，除非真的要躲槍，否則千萬別拆開。"
+      };
+    }
+    if (cRole === "唯一眼位") {
+      return {
+        key: "broken_eye",
+        label: "拆掉手上唯一一對「眼」",
+        advice: "胡牌一定要有「一對兩張一樣的牌」當眼。如果手牌只剩這唯一一對，先留著它，才不會變成缺眼睛、反而更難胡。"
+      };
+    }
+    if (cRole === "兩面好搭") {
+      return {
+        key: "broken_ryanmen",
+        label: "太早拆掉兩頭都能等的順子",
+        advice: "像「四五萬」這種前後都能等的組合（等三萬、六萬）最好胡！遇到要丟牌時，優先找單張字牌或邊邊的 1、9 來打。"
+      };
+    }
+    if (bRole === "絕張死字" || bRole === "已見孤字" || bRole === "孤張客風" || bRole === "孤張役牌") {
+      return {
+        key: "kept_honor",
+        label: "容易留著孤單的字牌",
+        advice: "出牌前先掃一眼有沒有孤單的「東南西北中發白」，它們不能連成順子，尤其別人桌上已經出現過時，最該優先打掉！"
+      };
+    }
+    if (bRole === "孤張么九" || bRole === "弱邊張搭" || bRole === "弱邊張內牌" || bRole === "孤張二八") {
+      return {
+        key: "kept_edge",
+        label: "容易留著邊邊的數字牌",
+        advice: "數字 1、9（還有旁邊沒朋友的 2、8）最難連成順子。手牌太擠的時候，優先從角落的 1、9 開始丟，把空間留給中間的 3～7。"
+      };
+    }
+    if (bestShanten === 0 && (shantenDiff > 0 || (entry?.ukeireDiff || 0) >= 2)) {
+      return {
+        key: "narrow_wait",
+        label: "錯過更寬、更好胡的聽牌",
+        advice: "快聽牌時先比一比「哪一種打法能等的牌比較多」——可以等 8 張牌一定比只等 3、4 張更容易胡！"
+      };
+    }
+    return {
+      key: "general_ukeire",
+      label: "沒挑到讓選擇最多的一張",
+      advice: "拿不定主意時，照這個順序挑就對了：單張字牌 → 邊邊的 1 和 9 → 只差中間一張的卡縫組合 → 最後才動兩頭都能等的組合。"
+    };
+  }
+
+  // Build plain-language explanation story for a single review card (zero unexplained jargon)
+  function buildPlainReviewExplanation(entry) {
+    const chosenName = TILE_NAMES[entry.chosenTile];
+    const bestName = TILE_NAMES[entry.bestTile];
+    const cRole = entry.chosen?.detail?.roleTag || "";
+    const bRole = entry.best?.detail?.roleTag || "";
+    const shantenDiff = entry.shantenDiff || 0;
+    const ukeireDiff = entry.ukeireDiff || 0;
+    const chosenU = entry.chosen?.totalUkeire ?? 0;
+    const bestU = entry.best?.totalUkeire ?? 0;
+    const lostList = entry.lostUkeire || [];
+    const habit = classifyMistakeHabit(entry);
+
+    const badgeText = shantenDiff > 0
+      ? `多慢了 ${shantenDiff} 步聽牌`
+      : (ukeireDiff > 0 ? `少了 ${ukeireDiff} 張好牌機會` : "有更順手的打法");
+
+    // 1. ❌ What went wrong with the player's actual discard
+    let chosenReason = "";
+    switch (cRole) {
+      case "順子中牌":
+        chosenReason = `這張「${chosenName}」本來已經和旁邊的牌連成一組完整的順子了，打掉等於親手拆掉一組做好的牌`;
+        break;
+      case "完整暗刻":
+      case "字牌暗刻":
+        chosenReason = `你手上已經有 3 張一樣的「${chosenName}」（做好的刻子），打掉一張會直接少掉一組完整的牌`;
+        break;
+      case "唯一眼位":
+        chosenReason = `「${chosenName}」這對是你手上唯一的一組「眼」（兩張一樣的牌），拆掉之後還得重新摸對子才能胡`;
+        break;
+      case "兩面好搭":
+        chosenReason = `這張「${chosenName}」本來屬於「兩頭都能連成順子」的好組合，是最容易摸到配對的牌，拆掉非常可惜`;
+        break;
+      case "嵌張搭子":
+        chosenReason = `雖然「${chosenName}」是等中間那一張的卡縫組合，但比起其他更沒用的牌，這裡先留著它選擇比較多`;
+        break;
+      case "孤張中張":
+        chosenReason = `「${chosenName}」是中間的數字牌（3～7），左右兩邊都很容易摸到牌連成順子，早早丟掉有點可惜`;
+        break;
+      case "四連延展形":
+        chosenReason = `「${chosenName}」是四張連在一起的彈性牌組，這裡先動它反而會讓你的好牌選擇變少`;
+        break;
+      case "帶對複合形":
+        chosenReason = `「${chosenName}」和旁邊的牌同時能當順子也能配成對子，這裡先打掉另一張更無用的牌會比較划算`;
+        break;
+      case "複合牌群":
+        chosenReason = `「${chosenName}」跟旁邊同花色的牌連成一片，有很多種湊成順子的可能，太早丟掉會浪費好機會`;
+        break;
+      case "弱邊張搭":
+      case "弱邊張內牌":
+        chosenReason = `「${chosenName}」雖然在比較角落的位置，但這裡手上還有更沒用的牌該先清掉，早拆反而慢了一拍`;
+        break;
+      case "孤張么九":
+      case "孤張二八":
+        chosenReason = `「${chosenName}」雖然旁邊沒朋友，但數字牌總有機會連成順子；比起其他更難湊的牌，這裡先留它會比較順`;
+        break;
+      case "孤張客風":
+      case "孤張役牌":
+      case "已見孤字":
+      case "絕張死字":
+        chosenReason = `「${chosenName}」雖然也是單張字牌，但相較另一張更難湊或更早出現的牌，留著另一張會比較好一點`;
+        break;
+      case "役牌對子":
+        chosenReason = `「${chosenName}」是對子，只要別人打出就能直接碰、而且還能多算台數，這裡拆開太早了`;
+        break;
+      case "客風對子":
+      case "雙碰對子":
+      case "多餘對子":
+        chosenReason = `「${chosenName}」原本已經是一對了，打掉一張之後會少掉摸成三張（或留著當眼）的機會`;
+        break;
+      default:
+        chosenReason = `這裡打掉「${chosenName}」稍微可惜了一點`;
+        break;
+    }
+
+    let impactPart = "";
+    if (shantenDiff > 0) {
+      impactPart = `，結果從「${plainDistanceShort(entry.best.shanten)}」倒退成「${plainDistanceShort(entry.chosen.shanten)}」，平白多繞了 ${shantenDiff} 步遠路！`;
+    } else if (ukeireDiff > 0) {
+      impactPart = `，讓接下來摸到能往前推進的好牌少了 ${ukeireDiff} 張（只剩 ${chosenU} 張）。`;
+    } else {
+      impactPart = `，雖然推進步數一樣，但留下的牌形彈性稍微差了一點。`;
+    }
+    const whatWentWrong = chosenReason + impactPart;
+
+    // 2. ✅ Why the recommended discard is easier and better
+    let bestLead = "";
+    switch (bRole) {
+      case "絕張死字":
+        bestLead = `「${bestName}」在桌面上幾乎已經全出現了，就算留著也很難再摸到第二張，是最乾脆該放手的牌`;
+        break;
+      case "已見孤字":
+        bestLead = `「${bestName}」是單張字牌而且桌上已經見過好幾張了，再湊成一對的機會很低，不如趁早清掉`;
+        break;
+      case "孤張客風":
+        bestLead = `「${bestName}」是沒辦法連成順子的單張字牌，也沒有額外台數，先打掉完全不會破壞你的好牌`;
+        break;
+      case "孤張役牌":
+        bestLead = `「${bestName}」雖然湊到三張有台數，但手上只有孤單一張、不能連順子，這裡先清掉它能讓整副牌順得多`;
+        break;
+      case "孤張么九":
+        bestLead = `「${bestName}」是最邊邊的數字牌（旁邊又沒有朋友），只有一邊能連成順子，效率比其他牌低很多`;
+        break;
+      case "孤張二八":
+        bestLead = `孤單的「${bestName}」旁邊沒有其他牌幫忙，比起留在中間的數字牌（3～7）更難連成好順子`;
+        break;
+      case "弱邊張搭":
+      case "弱邊張內牌":
+        bestLead = `「${bestName}」所在的角落組合只等單一數字（最多 4 張），而且你手上已經有足夠的組數，先清角落牌最划算`;
+        break;
+      case "嵌張搭子":
+        bestLead = `「${bestName}」所在的卡縫組合只能等中間那一張，優先度比兩頭都能等的順子低，清掉它整副牌更順`;
+        break;
+      case "多餘對子":
+        bestLead = `你手上對子太多、彼此會卡位，先拆掉這對「${bestName}」能把空間騰出來給更好胡的順子組合`;
+        break;
+      case "帶對複合形":
+        bestLead = `打掉多餘的一張「${bestName}」後，原本兩頭都能等的順子還是完整留著，反而更不會卡住手牌`;
+        break;
+      case "四連延展形":
+        bestLead = `打掉四連牌旁邊的「${bestName}」後，裡面那組 3 張順子依然完好無缺，還能騰出位置換更好的聽牌`;
+        break;
+      default:
+        bestLead = `改打「${bestName}」能幫你把最有潛力的牌都完整留下來`;
+        break;
+    }
+
+    let bestOutcome = "";
+    if (entry.best.shanten === 0) {
+      bestOutcome = `。打完後就能直接聽牌，共有 ${bestU} 張牌摸到或吃到就能胡！`;
+    } else if (shantenDiff > 0) {
+      bestOutcome = `。改打它就能穩穩守住「${plainDistanceShort(entry.best.shanten)}」，接下來還有 ${bestU} 張好牌能幫你再往前推！`;
+    } else if (lostList.length > 0) {
+      bestOutcome = `。改打它後共有 ${bestU} 張好牌能幫你更靠近聽牌（多保留了 ${formatPlainTileList(lostList, 3)}）。`;
+    } else {
+      bestOutcome = `。改打它後共有 ${bestU} 張好牌能幫你更靠近聽牌，牌形也比較順手。`;
+    }
+    const whyBestIsBetter = bestLead + bestOutcome;
+
+    // 3. 💡 One easy-to-remember plain tip
+    let simpleTip = habit.advice;
+    switch (bRole) {
+      case "絕張死字":
+      case "已見孤字":
+        simpleTip = "桌上已經出現 2 張以上的單張字牌，留著很難湊成對，看到就先丟。";
+        break;
+      case "孤張客風":
+        simpleTip = "剛開始整理牌時，先找孤單的字牌（尤其沒台數的風牌）丟出去就對了。";
+        break;
+      case "孤張么九":
+        simpleTip = "沒有鄰居的 1 和 9 很難湊順子，清完單張字牌後就輪到它們！";
+        break;
+      case "弱邊張搭":
+        simpleTip = "牌夠組的時候，先拆 12 或 89 這種角落組合，而且先打 1 或 9 會更靈活。";
+        break;
+      case "帶對複合形":
+        simpleTip = "已經有別組對子當眼時，多出來的重複牌（像 445 裡的 4）勇敢打掉一張最乾淨。";
+        break;
+      case "多餘對子":
+        simpleTip = "手上對子超過 3 對常常會互相卡住，留下好等的順子通常比較快胡牌。";
+        break;
+      default:
+        break;
+    }
+    if (cRole === "順子中牌" || cRole === "完整暗刻" || cRole === "字牌暗刻") {
+      simpleTip = "已經湊好 3 張的完整組合別輕易拆開，除非真的快輸了需要打安全牌！";
+    } else if (cRole === "唯一眼位") {
+      simpleTip = "記住「一對眼不能丟」：手上如果只剩唯一兩張一樣的牌，先好好護著它。";
+    } else if (cRole === "兩面好搭") {
+      simpleTip = "兩頭都能連的組合最好等（像四五萬等三六萬），沒必要別先拆它。";
+    }
+
+    return {
+      badgeText,
+      whatWentWrong,
+      whyBestIsBetter,
+      simpleTip,
+      habit
+    };
+  }
+
+  // Generate encouraging, plain-language round summary from player's discard log
+  function buildRoundPlainSummary(roundLog, endState = null) {
+    const total = roundLog ? roundLog.length : 0;
+    let endNote = "";
+    if (endState) {
+      if (endState.kind === "win" && endState.winnerSeat === 0) {
+        endNote = "恭喜你！這一盤是由你胡牌拿下。";
+      } else if (typeof endState.player0EndShanten === "number") {
+        if (endState.player0EndShanten === 0) {
+          const waitNames = (endState.player0EndWaits || []).slice(0, 4).map(t => TILE_NAMES[t]).join("、");
+          endNote = `這盤結束時你其實已經聽牌了${waitNames ? `（正在等 ${waitNames}）` : ""}，就差臨門一腳！`;
+        } else {
+          endNote = `這盤結束時，你的手牌${plainDistanceText(endState.player0EndShanten)}。`;
+        }
+      }
+    }
+
+    if (total === 0) {
+      return {
+        gradeLabel: "剛開局",
+        accuracy: null,
+        total: 0,
+        bestCount: 0,
+        mistakeCount: 0,
+        headline: "這盤還沒輪到你出牌就結束囉！",
+        topHabitLabel: "",
+        topHabitTip: "下一盤只要照著「先打單張字牌 → 再打邊邊 1、9 → 保留兩頭都能等的順子」慢慢打，很快就能上手。",
+        endNote,
+        highlightMove: null
+      };
+    }
+
+    const bestCount = roundLog.filter(x => x.rating === "best").length;
+    const goodCount = roundLog.filter(x => x.rating === "good").length;
+    const mistakes = roundLog.filter(x => x.rating === "mistake" || x.rating === "suboptimal");
+    const accuracy = Math.round((bestCount / total) * 100);
+
+    let gradeLabel = "熱身練習局";
+    if (mistakes.length === 0 && accuracy >= 80) gradeLabel = "發揮超穩";
+    else if (accuracy >= 70) gradeLabel = "打得很順";
+    else if (accuracy >= 45) gradeLabel = "穩步進步中";
+
+    const headline = mistakes.length === 0
+      ? `這盤你出了 ${total} 手牌，每一手都很穩健，其中 ${bestCount} 手是電腦最推薦的打法（一致率 ${accuracy}%）。`
+      : `這盤你出了 ${total} 手牌，有 ${bestCount} 手是最順的打法（一致率 ${accuracy}%）${goodCount > 0 ? `，另外有 ${goodCount} 手也很接近` : ""}，挑出 ${mistakes.length} 手可以更順的重點幫你看。`;
+
+    let topHabitLabel = "";
+    let topHabitTip = "";
+    let highlightMove = null;
+
+    if (mistakes.length > 0) {
+      const counts = new Map();
+      const firstHabit = new Map();
+      for (const m of mistakes) {
+        const h = classifyMistakeHabit(m);
+        counts.set(h.key, (counts.get(h.key) || 0) + 1);
+        if (!firstHabit.has(h.key)) firstHabit.set(h.key, h);
+      }
+      let topKey = null;
+      let maxCnt = -1;
+      for (const [k, v] of counts.entries()) {
+        if (v > maxCnt) { maxCnt = v; topKey = k; }
+      }
+      const chosenHabit = firstHabit.get(topKey);
+      topHabitLabel = chosenHabit.label;
+      topHabitTip = chosenHabit.advice;
+    } else {
+      topHabitLabel = "節奏很清楚";
+      topHabitTip = "你這盤幾乎沒有拆錯好牌，也能先把單張字牌與角落牌整理乾淨；繼續保持這個順手節奏！";
+      // Highlight sharpest move: reaching tenpai first, otherwise highest ukeire best move
+      const bestMoves = roundLog.filter(x => x.rating === "best");
+      const tenpaiMove = bestMoves.find(x => x.best?.shanten === 0);
+      highlightMove = tenpaiMove || bestMoves.slice().sort((a, b) => (b.best?.totalUkeire || 0) - (a.best?.totalUkeire || 0))[0] || roundLog[0];
+    }
+
+    return {
+      gradeLabel,
+      accuracy,
+      total,
+      bestCount,
+      mistakeCount: mistakes.length,
+      headline,
+      topHabitLabel,
+      topHabitTip,
+      endNote,
+      highlightMove
+    };
+  }
+
   // Curated Taiwanese 16-tile classic what-to-discard puzzles
   const CLASSIC_DRILLS = [
     {
@@ -2664,6 +3022,7 @@
       flat = false,
       latest = false,
       highlight = false,
+      recRing = false,
       bestDot = false,
       badge = "",
       badgeTone = "gold",
@@ -2679,6 +3038,7 @@
     if (disabled) classes.push("mj-tile-disabled");
     if (latest) classes.push("mj-tile-latest");
     if (highlight) classes.push("mj-tile-match-highlight");
+    if (recRing) classes.push("mj-tile-rec-ring");
     if (isDrawn) classes.push("mj-drawn-gap", "mj-tile-drawn-mobile");
 
     const colStyle = (isDrawn && drawnCol) ? `style="--mj-drawn-col:${drawnCol};"` : "";
@@ -3004,6 +3364,7 @@
 
     const entry = {
       turn: game.turnCount + 1,
+      playerTurn: game.roundLog.length + 1,
       handBefore: sortTiles(p0.hand),
       chosenTile: tile,
       chosen: {
@@ -3408,6 +3769,12 @@
     let nextRoundWind = game.roundWind;
     if (!isDealer && nextDealer === 0) nextRoundWind = (nextRoundWind + 1) % 4;
 
+    // Snapshot player 0's hand distance at round end for friendly summary
+    const p0End = game.players[0];
+    const p0EndAnalysis = winnerSeat === 0
+      ? { shanten: -1, waits: [] }
+      : analyzeHand16(p0End.hand, p0End.melds.length, getVisibleCounts(game, 0));
+
     game.pendingResult = {
       kind: "win",
       winnerSeat,
@@ -3421,7 +3788,9 @@
       nextDealer,
       nextStreak,
       nextRoundWind,
-      nextIsStreak
+      nextIsStreak,
+      player0EndShanten: p0EndAnalysis.shanten,
+      player0EndWaits: p0EndAnalysis.waits.map(w => w.tile)
     };
 
     showCallout(isTsumo ? `${winner.name === "你" ? "" : winner.name + " "}自摸！` : `${winner.name === "你" ? "" : winner.name + " "}胡牌！`, "win");
@@ -3444,6 +3813,9 @@
       if (calcShanten(tilesToCounts34(p.hand), p.melds.length) === 0) tenpaiSeats.push(s);
     }
 
+    const p0End = game.players[0];
+    const p0EndAnalysis = analyzeHand16(p0End.hand, p0End.melds.length, getVisibleCounts(game, 0));
+
     game.pendingResult = {
       kind: "draw",
       tenpaiSeats,
@@ -3451,7 +3823,9 @@
       nextDealer: game.dealerSeat,
       nextStreak: game.dealerStreak + 1,
       nextRoundWind: game.roundWind,
-      nextIsStreak: true
+      nextIsStreak: true,
+      player0EndShanten: p0EndAnalysis.shanten,
+      player0EndWaits: p0EndAnalysis.waits.map(w => w.tile)
     };
     showCallout("流局（臭莊）", "gold");
     playChime([392, 329.63], 0.14);
@@ -4223,8 +4597,18 @@
   function renderResultTab() {
     const res = game?.pendingResult;
     if (!res) return;
+
+    const log = game.roundLog || [];
+    const mistakesAll = log.filter(x => x.rating === "mistake" || x.rating === "suboptimal");
+    const summaryInfo = buildRoundPlainSummary(log, res);
+
     document.querySelectorAll(".res-tab-btn").forEach(btn => {
       const act = btn.dataset.resTab === activeResTab;
+      if (btn.dataset.resTab === "review") {
+        btn.textContent = log.length === 0
+          ? "白話覆盤"
+          : (mistakesAll.length > 0 ? `白話覆盤 (${mistakesAll.length})` : "白話覆盤 ✓");
+      }
       btn.className = `res-tab-btn px-3 py-2 text-xs sm:text-sm font-medium border-b-2 transition-colors ${
         act ? "border-[#204B3D] text-[var(--foreground,#1F2421)]" : "border-transparent text-[var(--muted-foreground,#5F665F)]"
       }`;
@@ -4232,11 +4616,23 @@
 
     const body = document.getElementById("result-body");
     if (activeResTab === "summary") {
+      const teaserHTML = `
+        <div class="p-3.5 rounded-xl border border-[#204B3D]/20 bg-[#EAF3EE]/60 flex flex-wrap items-center justify-between gap-3">
+          <div class="space-y-0.5 min-w-0 flex-1">
+            <div class="text-xs font-bold text-[#145137]">本盤學習小卡｜${summaryInfo.gradeLabel}</div>
+            <div class="text-xs leading-relaxed text-[#1F2421]/90">
+              ${summaryInfo.endNote || ""}${log.length > 0 ? (mistakesAll.length > 0 ? ` 有 ${mistakesAll.length} 手可以打得更順，點右邊就能看白話解說。` : " 每一手都很穩健，點右邊可以回顧本盤精彩一手！") : " 下一盤輪到你出牌後，這裡會幫你整理白話覆盤。"}
+            </div>
+          </div>
+          <button type="button" id="btn-jump-review" class="px-3.5 py-2 rounded-lg bg-[#204B3D] hover:bg-[#183B30] text-[#FAF6EE] text-xs font-medium shrink-0 transition-colors">看這盤的白話覆盤 →</button>
+        </div>
+      `;
+
       if (res.kind === "win") {
         const wp = game.players[res.winnerSeat];
         body.innerHTML = `
           <div class="space-y-3">
-            <div class="text-xs font-medium text-[var(--muted-foreground,#5F665F)]">${wp.name} 完整牌型（紅框為胡牌張）</div>
+            <div class="text-xs font-medium text-[var(--muted-foreground,#5F665F)]">${wp.name} 完整牌型（金框為胡牌張）</div>
             <div class="mj-table-scope p-3 rounded-xl mj-felt-surface flex flex-wrap items-center gap-2 justify-center">
               <div class="flex flex-wrap gap-1 justify-center">
                 ${res.hand17.map((t, i) => {
@@ -4278,11 +4674,13 @@
               </div>
             `).join("")}
           </div>
+
+          ${teaserHTML}
         `;
       } else {
         body.innerHTML = `
           <div class="p-4 rounded-xl bg-[var(--content,#ECE5D7)] text-sm leading-relaxed">
-            牌牆剩餘最後 16 張（鐵八墩），本局無人胡牌，宣告<strong>臭莊（流局）</strong>，點數不異動，莊家連莊再戰一局。
+            牌牆剩餘最後 16 張（鐵八墩），這盤沒有人胡牌，宣告<strong>臭莊（流局）</strong>。點數不會加減，由莊家繼續連莊再打一盤。
           </div>
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
             ${[0,1,2,3].map(s => {
@@ -4295,86 +4693,174 @@
               `;
             }).join("")}
           </div>
+          ${teaserHTML}
         `;
       }
+
+      const jumpBtn = document.getElementById("btn-jump-review");
+      if (jumpBtn) jumpBtn.onclick = () => { activeResTab = "review"; renderResultTab(); };
     } else {
-      // Review tab (關鍵覆盤分析)
-      const log = game.roundLog;
-      const bestCnt = log.filter(x => x.rating === "best").length;
-      const acc = log.length ? Math.round((bestCnt / log.length) * 100) : 0;
-      const mistakes = log.filter(x => x.rating === "mistake" || x.rating === "suboptimal")
+      // Plain-language review tab (白話覆盤)
+      const mistakes = mistakesAll.slice()
         .sort((a, b) => b.impactScore - a.impactScore)
         .slice(0, 3);
 
-      body.innerHTML = `
-        <div class="p-4 rounded-xl bg-[var(--content,#ECE5D7)] flex items-center justify-between gap-4">
-          <div>
-            <div class="text-xs text-[var(--muted-foreground,#5F665F)]">本局牌效一致率</div>
-            <div class="mj-font-serif font-bold text-2xl mt-0.5">${log.length ? acc + "%" : "—"}</div>
+      const gradeTone = mistakesAll.length === 0 && log.length > 0
+        ? "bg-[#1A6848] text-[#FAF6EE]"
+        : (summaryInfo.accuracy !== null && summaryInfo.accuracy >= 70)
+          ? "bg-[#204B3D] text-[#FAF6EE]"
+          : "bg-[#C29D53] text-[#1F2421]";
+
+      const topCardHTML = `
+        <div class="p-4 rounded-xl bg-[var(--content,#ECE5D7)]/85 border border-[var(--border,#DDD3C2)] space-y-2.5">
+          <div class="flex items-start justify-between gap-3">
+            <div class="space-y-1">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="px-2 py-0.5 rounded-full text-xs font-bold ${gradeTone}">${summaryInfo.gradeLabel}</span>
+                ${summaryInfo.accuracy !== null ? `<span class="text-xs font-mono font-bold text-[var(--foreground,#1F2421)]">準確度 ${summaryInfo.accuracy}%</span>` : ""}
+              </div>
+              <p class="text-xs sm:text-sm font-medium leading-relaxed text-[var(--foreground,#1F2421)]">${summaryInfo.headline}</p>
+              ${summaryInfo.endNote ? `<p class="text-xs leading-relaxed text-[var(--muted-foreground,#5F665F)]">${summaryInfo.endNote}</p>` : ""}
+            </div>
           </div>
-          <div class="text-right text-xs text-[var(--muted-foreground,#5F665F)] leading-relaxed">
-            共出牌 <strong>${log.length}</strong> 手<br/>最佳解 <strong>${bestCnt}</strong> 手・可優化 <strong>${mistakes.length ? log.filter(x => x.impactScore > 0 && x.rating !== "best" && x.rating !== "good").length : 0}</strong> 手
+          <div class="p-3 rounded-lg bg-[var(--card,#FAF6EE)] border border-[#C29D53]/40 text-xs leading-relaxed space-y-0.5">
+            <div class="font-bold text-[#7A571A]">💡 下一盤只要注意這一點${summaryInfo.topHabitLabel ? `：${summaryInfo.topHabitLabel}` : ""}</div>
+            <p class="text-[var(--foreground,#1F2421)]/90">${summaryInfo.topHabitTip}</p>
           </div>
         </div>
-        ${mistakes.length === 0 ? `
-          <div class="p-5 rounded-xl border border-[#1A6848]/30 bg-[#EAF3EE] text-[#163B2C] text-sm leading-relaxed">
-            太穩健了！本局沒有出現明顯影響向聽數或大量損失進張的關鍵失誤，請繼續保持這個好習慣。
+      `;
+
+      let mainSectionHTML = "";
+      if (log.length === 0) {
+        mainSectionHTML = `
+          <div class="p-4 rounded-xl border border-[var(--border,#DDD3C2)] text-xs sm:text-sm leading-relaxed text-[var(--muted-foreground,#5F665F)]">
+            這盤還沒輪到你出手就結束了，不用擔心！按「下一局」繼續打，系統會在每盤結束後用白話幫你找出最值得改進的地方。
           </div>
-        ` : `
+        `;
+      } else if (mistakes.length === 0) {
+        const hm = summaryInfo.highlightMove;
+        const hmTurn = hm ? (hm.playerTurn || hm.turn) : 1;
+        mainSectionHTML = `
+          <div class="p-4 rounded-xl border border-[#1A6848]/30 bg-[#EAF3EE] text-[#144732] space-y-2.5">
+            <div class="text-sm font-bold">這盤打得超漂亮！沒有明顯失誤</div>
+            <p class="text-xs leading-relaxed">你沒有拆壞任何好組合，也沒多繞遠路。繼續用這個節奏整理手牌，胡牌會越來越順！</p>
+            ${hm ? `
+              <div class="pt-2.5 border-t border-[#1A6848]/20 flex items-center gap-3">
+                ${renderTileHTML(hm.chosenTile, { size: "sm", flat: true })}
+                <div class="text-xs leading-relaxed">
+                  <div class="font-bold">本盤精彩一手（你的第 ${hmTurn} 手）：打出「${TILE_NAMES[hm.chosenTile]}」</div>
+                  <div class="opacity-90">打完後${plainDistanceShort(hm.best.shanten)}，幫自己留住了 ${hm.best.totalUkeire} 張能往前推進的好牌！</div>
+                </div>
+              </div>
+            ` : ""}
+          </div>
+        `;
+      } else {
+        mainSectionHTML = `
           <div class="space-y-3">
-            <div class="text-xs font-bold text-[var(--muted-foreground,#5F665F)]">本局最值得回顧的關鍵手（依影響程度排序）</div>
-            ${mistakes.map(m => `
-              <div class="p-3.5 rounded-xl border border-[var(--border,#DDD3C2)] space-y-3">
-                <div class="flex items-center justify-between text-xs font-bold">
-                  <span>第 ${m.turn} 巡</span>
-                  <span class="text-[#B73728]">${m.shantenDiff > 0 ? `退 ${m.shantenDiff} 向聽` : `少 ${m.ukeireDiff} 張進張`}</span>
-                </div>
-                <div class="mj-table-scope p-2 rounded-lg mj-felt-surface">
-                  <div class="flex flex-wrap items-center gap-[3px] justify-center">
-                    ${m.handBefore.map(t => renderTileHTML(t, {
-                      size: "xs",
-                      flat: true,
-                      latest: t === m.chosenTile,
-                      highlight: t === m.bestTile && m.bestTile !== m.chosenTile
-                    })).join("")}
+            <div class="text-xs font-bold text-[var(--muted-foreground,#5F665F)]">這盤最值得回頭看的 ${mistakes.length} 手（用白話看懂差異）</div>
+            ${mistakes.map(m => {
+              const plain = buildPlainReviewExplanation(m);
+              const turnNum = m.playerTurn || m.turn;
+              return `
+                <div class="p-3.5 rounded-xl border border-[var(--border,#DDD3C2)] bg-[var(--card,#FAF6EE)] space-y-3">
+                  <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <span class="text-sm font-bold text-[var(--foreground,#1F2421)]">你的第 ${turnNum} 手</span>
+                    <span class="px-2.5 py-0.5 rounded-full bg-[#FAECE9] border border-[#B73728]/30 text-[#9B2A1E] text-xs font-bold">${plain.badgeText}</span>
                   </div>
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-                  <div class="p-2.5 rounded-lg bg-[#FAECE9]/75 border border-[#B73728]/25 flex items-center gap-2.5">
-                    ${renderTileHTML(m.chosenTile, { size: "sm", flat: true })}
-                    <div class="min-w-0">
-                      <div class="font-bold text-[#8B271C]">你的選擇：${TILE_NAMES[m.chosenTile]}</div>
-                      <div class="opacity-80">切後 ${shantenLabel(m.chosen.shanten)}・${m.chosen.totalUkeire} 張${m.chosen.shortTag ? `｜${m.chosen.shortTag}` : ""}</div>
+
+                  <div class="space-y-1.5">
+                    <div class="flex items-center justify-between flex-wrap gap-2 text-xs text-[var(--muted-foreground,#5F665F)]">
+                      <span>當時手牌（共 ${m.handBefore.length} 張）</span>
+                      <span class="flex items-center gap-2.5">
+                        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[#E5B95C] inline-block"></span>你當時打的</span>
+                        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[#38B57F] inline-block"></span>更推薦打的</span>
+                      </span>
+                    </div>
+                    <div class="mj-table-scope p-2 rounded-lg mj-felt-surface">
+                      <div class="flex flex-wrap items-center gap-[3px] justify-center">
+                        ${m.handBefore.map(t => renderTileHTML(t, {
+                          size: "xs",
+                          flat: true,
+                          latest: t === m.chosenTile,
+                          recRing: t === m.bestTile && m.bestTile !== m.chosenTile
+                        })).join("")}
+                      </div>
                     </div>
                   </div>
-                  <div class="p-2.5 rounded-lg bg-[#EAF3EE]/85 border border-[#1A6848]/30 flex items-center gap-2.5">
-                    ${renderTileHTML(m.bestTile, { size: "sm", flat: true })}
-                    <div class="min-w-0">
-                      <div class="font-bold text-[#145137]">導師推薦：${TILE_NAMES[m.bestTile]}</div>
-                      <div class="opacity-80">切後 ${shantenLabel(m.best.shanten)}・${m.best.totalUkeire} 張${m.best.shortTag ? `｜${m.best.shortTag}` : ""}</div>
+
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                    <div class="p-2.5 rounded-lg bg-[#FAECE9]/75 border border-[#B73728]/25 flex items-center gap-2.5">
+                      ${renderTileHTML(m.chosenTile, { size: "sm", flat: true })}
+                      <div class="min-w-0">
+                        <div class="font-bold text-[#8B271C]">你當時打：${TILE_NAMES[m.chosenTile]}</div>
+                        <div class="opacity-85 leading-snug mt-0.5">打完後：${plainDistanceShort(m.chosen.shanten)}<br/>${m.shantenDiff > 0 ? `需靠 ${m.chosen.totalUkeire} 張牌先補回剛才那步` : `還有 ${m.chosen.totalUkeire} 張好牌可幫你前進`}</div>
+                      </div>
+                    </div>
+                    <div class="p-2.5 rounded-lg bg-[#EAF3EE]/85 border border-[#1A6848]/30 flex items-center gap-2.5">
+                      ${renderTileHTML(m.bestTile, { size: "sm", flat: true })}
+                      <div class="min-w-0">
+                        <div class="font-bold text-[#145137]">改打更好：${TILE_NAMES[m.bestTile]}</div>
+                        <div class="opacity-85 leading-snug mt-0.5">打完後：${plainDistanceShort(m.best.shanten)}<br/>${m.shantenDiff > 0 ? `直接往前領先，再拚 ${m.best.totalUkeire} 張好牌` : `共有 ${m.best.totalUkeire} 張好牌可幫你前進`}</div>
+                      </div>
                     </div>
                   </div>
-                </div>
-                ${m.best.detail ? `
-                  <div class="p-3 rounded-lg bg-[var(--content,#ECE5D7)]/65 space-y-1.5 text-xs leading-relaxed">
-                    <div class="font-bold text-[var(--foreground,#1F2421)]">為什麼導師推薦「${TILE_NAMES[m.bestTile]}」？</div>
-                    ${m.best.detail.bullets.filter(b => b.label === "牌張定位" || b.label === "牌效與留牌").map(b => `
-                      <div><strong class="text-[#145137]">${b.label}：</strong>${b.text}</div>
-                    `).join("")}
-                    ${m.lostUkeire && m.lostUkeire.length > 0 ? `
+
+                  <div class="p-3 rounded-lg bg-[var(--content,#ECE5D7)]/65 space-y-2 text-xs leading-relaxed">
+                    <div>
+                      <div class="font-bold text-[#8B271C]">❌ 為什麼打「${TILE_NAMES[m.chosenTile]}」比較可惜？</div>
+                      <p class="text-[var(--foreground,#1F2421)]/90 mt-0.5">${plain.whatWentWrong}</p>
+                    </div>
+                    <div>
+                      <div class="font-bold text-[#145137]">✅ 為什麼改打「${TILE_NAMES[m.bestTile]}」更順？</div>
+                      <p class="text-[var(--foreground,#1F2421)]/90 mt-0.5">${plain.whyBestIsBetter}</p>
+                    </div>
+                    ${m.shantenDiff === 0 && m.lostUkeire && m.lostUkeire.length > 0 ? `
                       <div class="pt-1.5 border-t border-[var(--border,#DDD3C2)] space-y-1">
-                        <div class="font-bold text-[#B73728]">你的選擇流失的關鍵進張：</div>
-                        ${renderMiniUkeireRow(m.lostUkeire, 6, "lost")}
+                        <div class="font-bold text-[#145137]">👀 改打「${TILE_NAMES[m.bestTile]}」多出來的好牌（下方數字＝還剩幾張）：</div>
+                        ${renderMiniUkeireRow(m.lostUkeire, 6, "neutral")}
                       </div>
                     ` : ""}
-                    ${m.best.detail.principle ? `<div class="pt-1 border-t border-[var(--border,#DDD3C2)] text-[var(--muted-foreground,#5F665F)]"><strong class="text-[var(--foreground,#1F2421)]">口訣：</strong>${m.best.detail.principle}</div>` : ""}
+                    <div class="pt-1.5 border-t border-[var(--border,#DDD3C2)] text-[#5C4315]">
+                      <strong>💡 下次記住這一句：</strong>${plain.simpleTip}
+                    </div>
                   </div>
-                ` : `<p class="text-xs leading-relaxed text-[var(--muted-foreground,#5F665F)]">${m.best.reason}</p>`}
-              </div>
-            `).join("")}
+                </div>
+              `;
+            }).join("")}
           </div>
-        `}
-      `;
+        `;
+      }
+
+      const timelineHTML = log.length > 0 ? `
+        <details class="rounded-xl border border-[var(--border,#DDD3C2)] bg-[var(--card,#FAF6EE)] overflow-hidden">
+          <summary class="px-3.5 py-2.5 text-xs font-bold cursor-pointer select-none hover:bg-[var(--content,#ECE5D7)]/60 transition-colors">
+            查看本盤全部出牌紀錄（共 ${log.length} 手）
+          </summary>
+          <div class="divide-y divide-[var(--border,#DDD3C2)] border-t border-[var(--border,#DDD3C2)] text-xs">
+            ${log.map(item => {
+              const tn = item.playerTurn || item.turn;
+              const statusTxt = item.rating === "best"
+                ? `<span class="text-[#1A6848] font-bold">最順 ✓</span>`
+                : item.rating === "good"
+                  ? `<span class="text-[#8C6622] font-medium">不錯（可試 ${TILE_NAMES[item.bestTile]}）</span>`
+                  : `<span class="text-[#B73728] font-bold">可改打「${TILE_NAMES[item.bestTile]}」</span>`;
+              return `
+                <div class="px-3.5 py-2 flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span class="font-mono text-[var(--muted-foreground,#5F665F)] shrink-0">第 ${tn} 手</span>
+                    ${renderTileHTML(item.chosenTile, { size: "xs", flat: true })}
+                    <span class="font-medium truncate">打「${TILE_NAMES[item.chosenTile]}」</span>
+                  </div>
+                  <div class="shrink-0 text-right">${statusTxt}</div>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        </details>
+      ` : "";
+
+      body.innerHTML = topCardHTML + mainSectionHTML + timelineHTML;
     }
   }
 
