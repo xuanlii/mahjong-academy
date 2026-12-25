@@ -20,7 +20,9 @@ vm.runInContext(
     extractDetailedStructure, scoreTaiwanHand, getChiCombos,
     getSelfKongOptions, evaluateCallDecision, shantenLabel,
     plainDistanceText, classifyMistakeHabit, buildPlainReviewExplanation,
-    buildRoundPlainSummary, CLASSIC_DRILLS, TILE_NAMES
+    buildRoundPlainSummary, CLASSIC_DRILLS, TILE_NAMES,
+    AI_LEVELS, clampAiLevel, getAiLevelMeta, evaluateAiTableDanger,
+    chooseAiDiscard, chooseAiClaim, chooseAiSelfKong
   };`,
   context
 );
@@ -417,3 +419,350 @@ for (let h = 0; h < 40; h++) {
   assert.ok(ended, `Hand ${h} did not terminate within 150 steps`);
 }
 console.log(`PASS: 40-hand full 4-AI simulation (wins=${winCount}, draws=${drawCount}, conservation=100%)`);
+
+// 7. AI 5-Level Metadata, Fairness & Zero-Cheating Proof
+assert.equal(E.AI_LEVELS.length, 5, "Expected exactly 5 AI levels");
+assert.equal(E.clampAiLevel(0), 1);
+assert.equal(E.clampAiLevel(9), 5);
+assert.equal(E.clampAiLevel(NaN), 3);
+assert.equal(E.clampAiLevel("4"), 4);
+for (let lv = 1; lv <= 5; lv++) {
+  const m = E.getAiLevelMeta(lv);
+  assert.equal(m.level, lv);
+  assert.ok(m.name && m.label && m.desc && m.dot);
+}
+
+// Verify buildWall randomness & exact tile counts across 100 shuffles
+const firstTiles = new Set();
+for (let i = 0; i < 100; i++) {
+  const w144 = E.buildWall(true);
+  const w136 = E.buildWall(false);
+  assert.equal(w144.length, 144);
+  assert.equal(w136.length, 136);
+  firstTiles.add(w144[0]);
+}
+assert.ok(firstTiles.size >= 15, `buildWall randomness looks too narrow: ${firstTiles.size} distinct first tiles in 100 shuffles`);
+
+function makeSeededRng(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+// Zero-cheating proof: hidden opponent hands & wall contents must NOT affect ANY AI level
+const cheatHand = [0,1,2, 4,5, 9,10,11, 13,14, 18,19,20, 27,27,27,27]; // also has ankan option
+const fullState = {
+  dealerSeat: 1,
+  dealerStreak: 1,
+  roundWind: 0,
+  wall: E.buildWall(false).slice(0, 48),
+  lastDiscard: { seat: 1, tile: 31, riverIndex: 2 },
+  players: [
+    { seat: 0, name: "P0", style: "player", hand: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15], melds: [{ type: "pon", tiles: [31,31,31] }], discards: [26, 25], flowers: [] },
+    { seat: 1, name: "P1", style: "aggressive", hand: [2,2,2, 3,3,3, 4,4,4, 5,5,5, 6,6,6, 32], melds: [{ type: "pon", tiles: [1,1,1] }, { type: "chi", tiles: [3,4,5] }], discards: [10, 11, 19, 20, 22, 23], flowers: [] },
+    { seat: 2, name: "P2", style: "menzen", hand: cheatHand.slice(), melds: [], discards: [8, 17], flowers: [] },
+    { seat: 3, name: "P3", style: "flexible", hand: [12,12,12, 13,13,13, 14,14,14, 15,15,15, 29,29,29, 30], melds: [], discards: [0, 9, 18], flowers: [] }
+  ]
+};
+const redactedState = {
+  dealerSeat: fullState.dealerSeat,
+  dealerStreak: fullState.dealerStreak,
+  roundWind: fullState.roundWind,
+  wall: new Array(fullState.wall.length).fill(-1),
+  lastDiscard: { ...fullState.lastDiscard },
+  players: fullState.players.map((pl, idx) => ({
+    ...pl,
+    hand: idx === 2 ? pl.hand.slice() : [],
+    melds: pl.melds.map(m => ({ ...m, tiles: m.tiles.slice() })),
+    discards: pl.discards.slice(),
+    flowers: pl.flowers.slice()
+  }))
+};
+
+const claimHand = [0,1,2, 4,5, 9,10,11, 13,14, 18,19,20, 31,31, 22];
+const claimFull = { ...fullState, players: fullState.players.map((p, i) => i === 2 ? { ...p, hand: claimHand.slice() } : p) };
+const claimRedacted = { ...redactedState, players: redactedState.players.map((p, i) => i === 2 ? { ...p, hand: claimHand.slice() } : p) };
+const claimOpts = { canHu: false, canPon: true, canKan: false, chiCombos: [] };
+
+for (let lv = 1; lv <= 5; lv++) {
+  const dFull = E.chooseAiDiscard(fullState.players[2].hand, fullState.players[2].melds, fullState, 2, lv, makeSeededRng(1234 + lv));
+  const dRed = E.chooseAiDiscard(redactedState.players[2].hand, redactedState.players[2].melds, redactedState, 2, lv, makeSeededRng(1234 + lv));
+  assert.equal(dFull, dRed, `Zero-cheating failed for chooseAiDiscard at Lv.${lv}`);
+
+  const cFull = E.chooseAiClaim(2, 31, claimOpts, claimFull, lv, makeSeededRng(5678 + lv));
+  const cRed = E.chooseAiClaim(2, 31, claimOpts, claimRedacted, lv, makeSeededRng(5678 + lv));
+  assert.deepEqual(cFull, cRed, `Zero-cheating failed for chooseAiClaim at Lv.${lv}`);
+
+  const kFull = E.chooseAiSelfKong(2, fullState, lv, makeSeededRng(9012 + lv));
+  const kRed = E.chooseAiSelfKong(2, redactedState, lv, makeSeededRng(9012 + lv));
+  assert.deepEqual(kFull, kRed, `Zero-cheating failed for chooseAiSelfKong at Lv.${lv}`);
+}
+console.log("PASS: AI 5-level metadata, buildWall randomness & zero-cheating proof (Lv.1-Lv.5 identical with redacted hidden info)");
+
+// 8. Skill Differentiation, Performance & Fair Simulations
+// 8a. Defense scenario: opponent has 3 open 萬子 melds + discarded non-萬 tiles -> flush 萬 reading
+// AI seat 2 is >=2-shanten holding live middle 萬 (4m=3) and safe genbutsu honor 北 (30)
+const defState = {
+  dealerSeat: 1,
+  dealerStreak: 0,
+  roundWind: 0,
+  wall: new Array(32).fill(0), // 16 live wall tiles left
+  players: [
+    { seat: 0, name: "P0", style: "player", hand: [], melds: [], discards: [30, 17, 26], flowers: [] },
+    {
+      seat: 1, name: "P1", style: "aggressive", hand: [],
+      melds: [
+        { type: "chi", tiles: [0,1,2] },
+        { type: "pon", tiles: [5,5,5] },
+        { type: "chi", tiles: [6,7,8] }
+      ],
+      discards: [30, 9, 10, 19, 20, 22, 23],
+      flowers: []
+    },
+    { seat: 2, name: "P2", style: "flexible", hand: [3, 11,13, 15,16, 18,20, 21,23, 24,26, 27,28, 29, 30, 31,32], melds: [], discards: [], flowers: [] },
+    { seat: 3, name: "P3", style: "menzen", hand: [], melds: [], discards: [30, 12], flowers: [] }
+  ]
+};
+const lv5DefPick = E.chooseAiDiscard(defState.players[2].hand, [], defState, 2, 5, makeSeededRng(7));
+assert.equal(lv5DefPick, 30, `Lv.5 should fold with genbutsu 北(30) against 3-meld 萬 flush threat (got ${E.TILE_NAMES[lv5DefPick]})`);
+
+// 8b. Tenpai EV scenario (classic Taiwanese pro decision):
+// Both dropping 24(7s) and dropping 22(5s) leave 4 live waits at tenpai:
+// - Drop 24(7s): shanpon wait on 5s(2) + 雙風 東(2) = 4 tiles, unlocks 碰碰胡(+4台) + 四暗刻 + 東(+2台)!
+// - Drop 22(5s): kanchan wait on 6s(4) = 4 tiles, loses 碰碰胡 & 雙風!
+const evHand = [0,0,0, 4,4,4, 9,9,9, 18,18,18, 22,22, 27,27, 24];
+const evState = {
+  dealerSeat: 0, dealerStreak: 0, roundWind: 0, wall: new Array(60).fill(0),
+  players: [
+    { seat: 0, name: "P0", style: "player", hand: evHand.slice(), melds: [], discards: [], flowers: [] },
+    { seat: 1, name: "P1", style: "aggressive", hand: [], melds: [], discards: [], flowers: [] },
+    { seat: 2, name: "P2", style: "menzen", hand: [], melds: [], discards: [], flowers: [] },
+    { seat: 3, name: "P3", style: "flexible", hand: [], melds: [], discards: [], flowers: [] }
+  ]
+};
+assert.equal(E.chooseAiDiscard(evHand, [], evState, 0, 4, makeSeededRng(1)), 24, "Lv.4 should keep 碰碰胡 + 雙風 東 tenpai EV");
+assert.equal(E.chooseAiDiscard(evHand, [], evState, 0, 5, makeSeededRng(1)), 24, "Lv.5 should keep 碰碰胡 + 雙風 東 tenpai EV");
+
+// 8c. Accuracy gradient on CLASSIC_DRILLS & Lv.5 benchmark (< 20ms avg)
+let lv1NonBest = 0, lv3NonBest = 0;
+let lv5TotalMs = 0;
+const rng1 = makeSeededRng(2026);
+const rng3 = makeSeededRng(2026);
+for (let rep = 0; rep < 3; rep++) {
+  for (const d of E.CLASSIC_DRILLS) {
+    const ana = E.analyzeDiscards17(d.tiles, [], null, 0, { skipExplanations: true });
+    const p1 = E.chooseAiDiscard(d.tiles, [], null, 0, 1, rng1);
+    const p3 = E.chooseAiDiscard(d.tiles, [], null, 0, 3, rng3);
+    const t5 = performance.now();
+    E.chooseAiDiscard(d.tiles, [], null, 0, 5, rng3);
+    lv5TotalMs += performance.now() - t5;
+    if (p1 !== ana.best.tile) lv1NonBest++;
+    if (p3 !== ana.best.tile) lv3NonBest++;
+  }
+}
+const lv5AvgMs = lv5TotalMs / (3 * E.CLASSIC_DRILLS.length);
+assert.ok(lv1NonBest > lv3NonBest + 8, `Expected Lv.1 to make far more suboptimal discards than Lv.3 (lv1=${lv1NonBest}, lv3=${lv3NonBest})`);
+assert.ok(lv5AvgMs < 20, `Lv.5 chooseAiDiscard too slow: ${lv5AvgMs.toFixed(2)}ms`);
+
+// 8d. Helper to simulate full fair games with arbitrary seat AI levels
+function simulateHands(numHands, seatLevels, seedBase) {
+  let winsBySeat = [0, 0, 0, 0];
+  let scoreBySeat = [0, 0, 0, 0];
+  let draws = 0;
+  const rng = makeSeededRng(seedBase);
+  for (let h = 0; h < numHands; h++) {
+    const withFlowers = h % 2 === 0;
+    const expectedTotal = withFlowers ? 144 : 136;
+    const wall = E.buildWall(withFlowers);
+    const dealerSeat = h % 4;
+    const players = [0,1,2,3].map(s => ({
+      seat: s, name: `P${s}`, style: s === 1 ? "aggressive" : (s === 2 ? "menzen" : (s === 3 ? "flexible" : "player")),
+      hand: [], melds: [], discards: [], flowers: [], drawnTile: null, lastDrawRinshan: false
+    }));
+    for (let s = 0; s < 4; s++) {
+      for (let k = 0; k < 16; k++) players[s].hand.push(wall.shift());
+    }
+    const fd = wall.shift();
+    players[dealerSeat].hand.push(fd);
+    players[dealerSeat].drawnTile = fd;
+    for (let s = 0; s < 4; s++) {
+      const p = players[s];
+      while (true) {
+        const fi = p.hand.findIndex(E.isFlower);
+        if (fi === -1) break;
+        p.flowers.push(p.hand.splice(fi, 1)[0]);
+        if (wall.length <= E.DEAD_WALL_COUNT) break;
+        p.hand.push(wall.pop());
+      }
+    }
+
+    function checkConservation() {
+      let tot = wall.length;
+      for (let s = 0; s < 4; s++) {
+        const p = players[s];
+        tot += p.hand.length + p.discards.length + p.flowers.length;
+        for (const m of p.melds) tot += m.tiles.length;
+        const eff = p.hand.length + p.melds.length * 3;
+        assert.ok(eff === 16 || eff === 17, `Sim hand ${h} seat ${s} invalid eff size ${eff}`);
+      }
+      assert.equal(tot, expectedTotal, `Sim hand ${h} conservation mismatch ${tot} != ${expectedTotal}`);
+    }
+
+    let turn = dealerSeat;
+    let ended = false;
+    let steps = 0;
+    const st = { dealerSeat, dealerStreak: 0, roundWind: 0, wall, players, lastDiscard: null };
+    while (!ended && steps++ < 160) {
+      checkConservation();
+      const p = players[turn];
+      if (E.isWinningHand(E.tilesToCounts34(p.hand), 5 - p.melds.length)) {
+        const sc = E.scoreTaiwanHand({
+          hand17: p.hand.slice(), openMelds: p.melds, flowers: p.flowers,
+          winTile: p.drawnTile ?? p.hand[p.hand.length - 1], isTsumo: true,
+          seatWind: (turn - dealerSeat + 4) % 4, roundWind: 0, isDealer: turn === dealerSeat, dealerStreak: 0
+        });
+        winsBySeat[turn]++;
+        for (let s = 0; s < 4; s++) {
+          if (s === turn) scoreBySeat[s] += sc.totalPoints * 3;
+          else scoreBySeat[s] -= sc.totalPoints;
+        }
+        ended = true;
+        break;
+      }
+
+      const kong = E.chooseAiSelfKong(turn, st, seatLevels[turn], rng);
+      if (kong.type === "ankan" && wall.length > E.DEAD_WALL_COUNT) {
+        for (let k = 0; k < 4; k++) p.hand.splice(p.hand.indexOf(kong.tile), 1);
+        p.melds.push({ type: "ankan", tiles: [kong.tile, kong.tile, kong.tile, kong.tile], fromSeat: turn });
+        let rep = wall.pop();
+        while (E.isFlower(rep) && wall.length > E.DEAD_WALL_COUNT) { p.flowers.push(rep); rep = wall.pop(); }
+        if (E.isFlower(rep)) { p.flowers.push(rep); draws++; ended = true; break; }
+        p.hand.push(rep);
+        p.drawnTile = rep;
+        continue;
+      }
+      if (kong.type === "kakan" && wall.length > E.DEAD_WALL_COUNT) {
+        p.hand.splice(p.hand.indexOf(kong.tile), 1);
+        p.melds[kong.meldIndex].type = "kan";
+        p.melds[kong.meldIndex].tiles.push(kong.tile);
+        let rep = wall.pop();
+        while (E.isFlower(rep) && wall.length > E.DEAD_WALL_COUNT) { p.flowers.push(rep); rep = wall.pop(); }
+        if (E.isFlower(rep)) { p.flowers.push(rep); draws++; ended = true; break; }
+        p.hand.push(rep);
+        p.drawnTile = rep;
+        continue;
+      }
+
+      const disc = E.chooseAiDiscard(p.hand, p.melds, st, turn, seatLevels[turn], rng);
+      p.hand.splice(p.hand.indexOf(disc), 1);
+      p.drawnTile = null;
+      p.discards.push(disc);
+      st.lastDiscard = { seat: turn, tile: disc, riverIndex: p.discards.length - 1 };
+
+      // Check Hu first
+      let claimed = false;
+      for (let off = 1; off <= 3; off++) {
+        const s = (turn + off) % 4;
+        const op = players[s];
+        const cnt = E.tilesToCounts34(op.hand);
+        cnt[disc]++;
+        if (E.isWinningHand(cnt, 5 - op.melds.length)) {
+          const sc = E.scoreTaiwanHand({
+            hand17: op.hand.concat([disc]), openMelds: op.melds, flowers: op.flowers,
+            winTile: disc, isTsumo: false,
+            seatWind: (s - dealerSeat + 4) % 4, roundWind: 0, isDealer: s === dealerSeat, dealerStreak: 0
+          });
+          winsBySeat[s]++;
+          scoreBySeat[s] += sc.totalPoints;
+          scoreBySeat[turn] -= sc.totalPoints;
+          ended = true;
+          claimed = true;
+          break;
+        }
+      }
+      if (ended) break;
+
+      // Check Pon/Kan
+      for (let off = 1; off <= 3; off++) {
+        const s = (turn + off) % 4;
+        const op = players[s];
+        const cnt = E.tilesToCounts34(op.hand);
+        const canPon = cnt[disc] >= 2;
+        const canKan = cnt[disc] >= 3 && wall.length > E.DEAD_WALL_COUNT;
+        if (!canPon && !canKan) continue;
+        const dec = E.chooseAiClaim(s, disc, { canHu: false, canPon, canKan, chiCombos: [] }, st, seatLevels[s], rng);
+        if (dec.action === "kan") {
+          p.discards.pop();
+          for (let k = 0; k < 3; k++) op.hand.splice(op.hand.indexOf(disc), 1);
+          op.melds.push({ type: "kan", tiles: [disc, disc, disc, disc], fromSeat: turn });
+          let rep = wall.pop();
+          while (E.isFlower(rep) && wall.length > E.DEAD_WALL_COUNT) { op.flowers.push(rep); rep = wall.pop(); }
+          if (E.isFlower(rep)) { op.flowers.push(rep); draws++; ended = true; claimed = true; break; }
+          op.hand.push(rep);
+          op.drawnTile = rep;
+          turn = s;
+          claimed = true;
+          break;
+        }
+        if (dec.action === "pon") {
+          p.discards.pop();
+          for (let k = 0; k < 2; k++) op.hand.splice(op.hand.indexOf(disc), 1);
+          op.melds.push({ type: "pon", tiles: [disc, disc, disc], fromSeat: turn });
+          turn = s;
+          claimed = true;
+          break;
+        }
+      }
+      if (ended) break;
+      if (claimed) continue;
+
+      // Check Chi
+      const nextSeat = (turn + 1) % 4;
+      const np = players[nextSeat];
+      const chiCombos = E.getChiCombos(np.hand, disc);
+      if (chiCombos.length > 0) {
+        const dec = E.chooseAiClaim(nextSeat, disc, { canHu: false, canPon: false, canKan: false, chiCombos }, st, seatLevels[nextSeat], rng);
+        if (dec.action === "chi" && dec.combo) {
+          p.discards.pop();
+          for (const u of dec.combo.use) np.hand.splice(np.hand.indexOf(u), 1);
+          np.melds.push({ type: "chi", tiles: E.sortTiles(dec.combo.all), fromSeat: turn });
+          turn = nextSeat;
+          continue;
+        }
+      }
+
+      if (wall.length <= E.DEAD_WALL_COUNT) { draws++; ended = true; break; }
+      let drawn = wall.shift();
+      while (E.isFlower(drawn)) {
+        np.flowers.push(drawn);
+        if (wall.length <= E.DEAD_WALL_COUNT) { draws++; ended = true; break; }
+        drawn = wall.pop();
+      }
+      if (ended) break;
+      np.hand.push(drawn);
+      np.drawnTile = drawn;
+      turn = nextSeat;
+    }
+    assert.ok(ended, `Sim hand ${h} did not terminate`);
+  }
+  return { winsBySeat, scoreBySeat, draws };
+}
+
+// 60-hand fair Lv.5 (seats 0,2) vs Lv.1 (seats 1,3) head-to-head
+const h2h = simulateHands(60, [5, 1, 5, 1], 77777);
+const lv5Wins = h2h.winsBySeat[0] + h2h.winsBySeat[2];
+const lv1Wins = h2h.winsBySeat[1] + h2h.winsBySeat[3];
+const lv5Net = h2h.scoreBySeat[0] + h2h.scoreBySeat[2];
+const lv1Net = h2h.scoreBySeat[1] + h2h.scoreBySeat[3];
+console.log(`  60-hand fair H2H: Lv.5 wins=${lv5Wins} net=${lv5Net} | Lv.1 wins=${lv1Wins} net=${lv1Net} | draws=${h2h.draws}`);
+assert.ok(lv5Wins > lv1Wins || lv5Net > lv1Net, `Expected Lv.5 to outperform Lv.1 in fair 60-hand match`);
+assert.ok(lv5Wins > lv1Wins && lv5Net > lv1Net, `Expected Lv.5 to lead both wins and net score over Lv.1 (wins ${lv5Wins} vs ${lv1Wins}, net ${lv5Net} vs ${lv1Net})`);
+
+// 15-hand all-5-levels stress test (3 hands per level)
+for (let lv = 1; lv <= 5; lv++) {
+  const res = simulateHands(3, [lv, lv, lv, lv], 10000 + lv * 100);
+  assert.equal(res.winsBySeat.reduce((a, b) => a + b, 0) + res.draws, 3);
+}
+console.log(`PASS: AI skill differentiation & stress tests (lv1NonBest=${lv1NonBest}/30, lv3NonBest=${lv3NonBest}/30, lv5Avg=${lv5AvgMs.toFixed(2)}ms, 15-hand all-level stress OK)`);
