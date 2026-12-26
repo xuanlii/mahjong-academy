@@ -22,7 +22,7 @@ vm.runInContext(
     plainDistanceText, classifyMistakeHabit, buildPlainReviewExplanation,
     buildRoundPlainSummary, CLASSIC_DRILLS, TILE_NAMES,
     AI_LEVELS, clampAiLevel, getAiLevelMeta, evaluateAiTableDanger,
-    chooseAiDiscard, chooseAiClaim, chooseAiSelfKong
+    chooseAiDiscard, chooseAiClaim, chooseAiSelfKong, captureReviewSnapshot
   };`,
   context
 );
@@ -766,3 +766,52 @@ for (let lv = 1; lv <= 5; lv++) {
   assert.equal(res.winsBySeat.reduce((a, b) => a + b, 0) + res.draws, 3);
 }
 console.log(`PASS: AI skill differentiation & stress tests (lv1NonBest=${lv1NonBest}/30, lv3NonBest=${lv3NonBest}/30, lv5Avg=${lv5AvgMs.toFixed(2)}ms, 15-hand all-level stress OK)`);
+
+// 9. Review Tabletop Snapshot (captureReviewSnapshot): completeness, privacy & immutability
+assert.equal(E.captureReviewSnapshot(null), null, "captureReviewSnapshot(null) must return null");
+const snapSource = {
+  roundWind: 1,
+  dealerSeat: 2,
+  dealerStreak: 2,
+  wall: new Array(46).fill(5),
+  lastDiscard: { seat: 3, tile: 14, riverIndex: 1 },
+  players: [
+    { name: "你", hand: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16], drawnTile: 16, melds: [], discards: [27], flowers: [34] },
+    { name: "阿明", hand: [1,1,1,2,2,2,3,3,3,4,4,4,5], melds: [{ type: "pon", tiles: [31,31,31], fromSeat: 2 }], discards: [18, 19], flowers: [] },
+    { name: "靜雅", hand: [6,6,6,7,7,7,8,8,8,9,9,9,10,10,10,11], melds: [], discards: [28, 29], flowers: [35] },
+    { name: "老周", hand: [12,12,12,13,13,13,14,14,14,15,15,15,16], melds: [{ type: "chi", tiles: [20,21,22], fromSeat: 2 }], discards: [30, 14], flowers: [] }
+  ]
+};
+const snap = E.captureReviewSnapshot(snapSource);
+assert.equal(snap.roundWind, 1);
+assert.equal(snap.dealerSeat, 2);
+assert.equal(snap.dealerStreak, 2);
+assert.equal(snap.wallLeft, 30); // 46 - 16 dead wall
+assert.equal(snap.drawnTile, 16);
+assert.deepEqual(JSON.parse(JSON.stringify(snap.lastDiscard)), { seat: 3, tile: 14 });
+assert.equal(snap.seats.length, 4);
+assert.equal(snap.seats[2].isDealer, true);
+assert.equal(snap.seats[2].wind, 0);
+assert.equal(snap.seats[0].handCount, 17);
+assert.equal(snap.seats[1].handCount, 13);
+for (const s of snap.seats) {
+  assert.equal("hand" in s, false, `Snapshot seat ${s.seat} must NOT leak concealed hand array`);
+}
+
+// Mutate source state heavily and confirm snapshot stays completely immutable
+snapSource.players[0].drawnTile = 99;
+snapSource.players[0].discards.push(33);
+snapSource.players[0].flowers.push(36);
+snapSource.players[1].melds[0].tiles.push(31);
+snapSource.players[3].discards[0] = 0;
+snapSource.wall.pop();
+snapSource.lastDiscard.tile = 0;
+
+assert.equal(snap.drawnTile, 16);
+assert.equal(snap.wallLeft, 30);
+assert.deepEqual(JSON.parse(JSON.stringify(snap.lastDiscard)), { seat: 3, tile: 14 });
+assert.deepEqual(JSON.parse(JSON.stringify(snap.seats[0].discards)), [27]);
+assert.deepEqual(JSON.parse(JSON.stringify(snap.seats[0].flowers)), [34]);
+assert.deepEqual(JSON.parse(JSON.stringify(snap.seats[1].melds[0].tiles)), [31,31,31]);
+assert.deepEqual(JSON.parse(JSON.stringify(snap.seats[3].discards)), [30, 14]);
+console.log("PASS: captureReviewSnapshot (completeness, privacy & deep-copy immutability OK)");
