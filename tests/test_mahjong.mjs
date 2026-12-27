@@ -1,32 +1,5 @@
-import fs from "node:fs";
 import assert from "node:assert/strict";
-import vm from "node:vm";
-
-const HTML_PATH = new URL("../index.html", import.meta.url);
-const html = fs.readFileSync(HTML_PATH, "utf8");
-const startMarker = "// === MAHJONG_ENGINE_START ===";
-const endMarker = "// === MAHJONG_ENGINE_END ===";
-const sIdx = html.indexOf(startMarker);
-const eIdx = html.indexOf(endMarker);
-assert.ok(sIdx !== -1 && eIdx !== -1, "Engine markers not found in HTML");
-const engineCode = html.slice(sIdx + startMarker.length, eIdx);
-
-const context = { Math, Map, Set, Int8Array, console };
-vm.createContext(context);
-vm.runInContext(
-  engineCode + `\n;this.__E = {
-    DEAD_WALL_COUNT, buildWall, isFlower, sortTiles, tilesToCounts34,
-    isWinningHand, calcShanten, analyzeHand16, analyzeDiscards17,
-    extractDetailedStructure, scoreTaiwanHand, getChiCombos,
-    getSelfKongOptions, evaluateCallDecision, shantenLabel,
-    plainDistanceText, classifyMistakeHabit, buildPlainReviewExplanation,
-    buildRoundPlainSummary, CLASSIC_DRILLS, TILE_NAMES,
-    AI_LEVELS, clampAiLevel, getAiLevelMeta, evaluateAiTableDanger,
-    chooseAiDiscard, chooseAiClaim, chooseAiSelfKong, captureReviewSnapshot
-  };`,
-  context
-);
-const E = context.__E;
+import * as E from "../src/engine/index.js";
 
 // 1. Test isWinningHand (positive + negative + overlapping + open melds 0..5)
 const winCases = [
@@ -788,7 +761,7 @@ assert.equal(snap.dealerSeat, 2);
 assert.equal(snap.dealerStreak, 2);
 assert.equal(snap.wallLeft, 30); // 46 - 16 dead wall
 assert.equal(snap.drawnTile, 16);
-assert.deepEqual(JSON.parse(JSON.stringify(snap.lastDiscard)), { seat: 3, tile: 14 });
+assert.deepEqual(snap.lastDiscard, { seat: 3, tile: 14 });
 assert.equal(snap.seats.length, 4);
 assert.equal(snap.seats[2].isDealer, true);
 assert.equal(snap.seats[2].wind, 0);
@@ -809,9 +782,17 @@ snapSource.lastDiscard.tile = 0;
 
 assert.equal(snap.drawnTile, 16);
 assert.equal(snap.wallLeft, 30);
-assert.deepEqual(JSON.parse(JSON.stringify(snap.lastDiscard)), { seat: 3, tile: 14 });
-assert.deepEqual(JSON.parse(JSON.stringify(snap.seats[0].discards)), [27]);
-assert.deepEqual(JSON.parse(JSON.stringify(snap.seats[0].flowers)), [34]);
-assert.deepEqual(JSON.parse(JSON.stringify(snap.seats[1].melds[0].tiles)), [31,31,31]);
-assert.deepEqual(JSON.parse(JSON.stringify(snap.seats[3].discards)), [30, 14]);
+assert.deepEqual(snap.lastDiscard, { seat: 3, tile: 14 });
+assert.deepEqual(snap.seats[0].discards, [27]);
+assert.deepEqual(snap.seats[0].flowers, [34]);
+assert.deepEqual(snap.seats[1].melds[0].tiles, [31,31,31]);
+assert.deepEqual(snap.seats[3].discards, [30, 14]);
 console.log("PASS: captureReviewSnapshot (completeness, privacy & deep-copy immutability OK)");
+
+// 10. Random drill puzzle generator produces valid 17-tile puzzles
+for (let i = 0; i < 5; i++) {
+  const pz = E.generateRandomDrillPuzzle();
+  assert.equal(pz.tiles.length, 17, `Random drill ${i} must have 17 tiles`);
+  assert.ok(pz.title && pz.tip && pz.lesson, `Random drill ${i} missing copy fields`);
+}
+console.log("PASS: generateRandomDrillPuzzle (5 valid 17-tile puzzles OK)");

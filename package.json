@@ -1,0 +1,14 @@
+{
+  "name": "mahjong-academy",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "雀學堂 — 台灣十六張麻將互動學習遊戲（純前端模組化架構）",
+  "scripts": {
+    "dev": "python3 -m http.server 8080 --bind 127.0.0.1",
+    "test": "node tests/test_mahjong.mjs && node tests/test_architecture.mjs",
+    "test:engine": "node tests/test_mahjong.mjs",
+    "test:arch": "node tests/test_architecture.mjs",
+    "build:standalone": "node scripts/build-standalone.mjs"
+  }
+}
