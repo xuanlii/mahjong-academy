@@ -233,6 +233,19 @@ for (const [idx, ch] of [badMeld, badRyanmen, badEye].entries()) {
     assert.ok(!field.includes("向聽") && !field.includes("進張") && !field.includes("客風") && !field.includes("么九") && !field.includes("雀頭"), `Found raw jargon in plain review: ${field}`);
   }
 }
+// A lone honor with exactly one copy on the table must not be described as seen several times
+const oneEastOnTable = {
+  players: [sampleDrill.tiles, [], [], []].map((hand, s) => ({ hand, melds: [], discards: s === 1 ? [27] : [] })),
+  wall: Array(60).fill(0), dealerSeat: 0, roundWind: 0
+};
+const seenAna = E.analyzeDiscards17(sampleDrill.tiles, [], oneEastOnTable, 0);
+const seenEast = seenAna.candidates.find(c => c.tile === 27);
+const loneNorth = seenAna.candidates.find(c => c.tile === 30);
+assert.equal(seenEast.detail.roleTag, "已見孤字");
+const seenPlain = E.buildPlainReviewExplanation({ chosenTile: 30, chosen: loneNorth, bestTile: 27, best: seenEast });
+assert.ok(seenPlain.whyBestIsBetter.includes("桌上已經出現 1 張"), seenPlain.whyBestIsBetter);
+assert.ok(!seenPlain.simpleTip.includes("2 張以上"), seenPlain.simpleTip);
+
 const sumWithMistakes = E.buildRoundPlainSummary(testLog, { kind: "win", winnerSeat: 1, player0EndShanten: 1, player0EndWaits: [] });
 assert.ok(sumWithMistakes.topHabitLabel.length > 0 && sumWithMistakes.topHabitTip.length > 8 && sumWithMistakes.endNote.includes("只差 1 步"));
 

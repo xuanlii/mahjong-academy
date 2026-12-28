@@ -173,7 +173,7 @@ export function buildPlainReviewExplanation(entry) {
       bestLead = `「${bestName}」在桌面上幾乎已經全出現了，就算留著也很難再摸到第二張，是最乾脆該放手的牌`;
       break;
     case "已見孤字":
-      bestLead = `「${bestName}」是單張字牌而且桌上已經見過好幾張了，再湊成一對的機會很低，不如趁早清掉`;
+      bestLead = `「${bestName}」是單張字牌，桌上已經出現 1 張，再湊成一對的機會變低了，不如趁早清掉`;
       break;
     case "孤張客風":
       bestLead = `「${bestName}」是沒辦法連成順子的單張字牌，也沒有額外台數，先打掉完全不會破壞你的好牌`;
@@ -224,8 +224,10 @@ export function buildPlainReviewExplanation(entry) {
   let simpleTip = habit.advice;
   switch (bRole) {
     case "絕張死字":
-    case "已見孤字":
       simpleTip = "桌上已經出現 2 張以上的單張字牌，留著很難湊成對，看到就先丟。";
+      break;
+    case "已見孤字":
+      simpleTip = "單張字牌只要桌上已經出現過，就更難湊成對，可以優先丟。";
       break;
     case "孤張客風":
       simpleTip = "剛開始整理牌時，先找孤單的字牌（尤其沒台數的風牌）丟出去就對了。";
